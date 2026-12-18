@@ -4,13 +4,13 @@
 
 Android-App (7.0+) zum Herunterladen **öffentlicher Videos ohne DRM** der **Medien des Schweizer Service public (SRG SSR: Play SRF, Play RTS, Play RSI, RTR, SWI swissinfo.ch)** direkt in die Galerie.
 
-> **Unabhängiges** Open-Source-Projekt, **nicht verbunden mit der SRG SSR**. *(Die Oberfläche der App ist derzeit auf Französisch.)*
+> **Unabhängiges** Open-Source-Projekt, **nicht verbunden mit der SRG SSR**. Oberfläche auf Französisch, Deutsch und Italienisch (FR · DE · IT).
 
-- **Galerie & Alben**: Zielordner vor dem Download über **Album vidéo** wählen (Récents, bestehendes oder neues Album).
+- **Galerie & Alben**: Zielordner vor dem Download über **Videoalbum** wählen (Neueste, bestehendes oder neues Album).
 - **Saubere Dateinamen**: Leerzeichen werden durch `_` ersetzt.
-- **Exakter Ausschnitt**: optionales « Couper un extrait » (`h:m:s`, über yt-dlp und FFmpeg) vor dem Download.
+- **Exakter Ausschnitt**: optionales **Ausschnitt schneiden** (`h:m:s`, über yt-dlp und FFmpeg) vor dem Download.
 - **Android-Teilen**: Link an die App teilen, um ihn direkt einzufügen.
-- **Aktuelle Engine**: integrierte Schaltfläche **Mettre à jour yt-dlp**, ohne die App neu zu installieren.
+- **Aktuelle Engine**: integrierte Schaltfläche **yt-dlp aktualisieren**, ohne die App neu zu installieren.
 
 **DRM**-geschützte Videos werden nicht unterstützt und nicht umgangen.
 

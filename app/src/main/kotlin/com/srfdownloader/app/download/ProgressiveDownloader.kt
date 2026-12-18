@@ -1,10 +1,9 @@
 package com.srfdownloader.app.download
 
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.IOException
 import java.io.OutputStream
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -34,9 +33,9 @@ class ProgressiveDownloader(private val client: OkHttpClient) {
                 if (!response.isSuccessful) throw SrgHttpException(response.code)
                 val type = response.header("Content-Type").orEmpty().lowercase().substringBefore(';').trim()
                 if (type.startsWith("text/") || type.contains("html") || type.contains("json") || type.contains("xml")) {
-                    throw UserMessageException(Messages.NO_STREAM)
+                    throw UserMessageException(UserText.NO_STREAM)
                 }
-                val body = response.body ?: throw UserMessageException(Messages.NO_STREAM)
+                val body = response.body ?: throw UserMessageException(UserText.NO_STREAM)
                 val total = body.contentLength()
                 var downloaded = 0L
                 body.byteStream().use { input ->
@@ -50,9 +49,9 @@ class ProgressiveDownloader(private val client: OkHttpClient) {
                         onProgress(downloaded, total)
                     }
                 }
-                if (downloaded <= 0L) throw UserMessageException(Messages.NO_STREAM)
+                if (downloaded <= 0L) throw UserMessageException(UserText.NO_STREAM)
                 if (total > 0 && downloaded != total) {
-                    throw IOException("Téléchargement incomplet.")
+                    throw UserMessageException(UserText.INCOMPLETE)
                 }
             }
         } finally {

@@ -12,9 +12,12 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import com.srfdownloader.app.LocaleHelper
 import com.srfdownloader.app.MainActivity
 import com.srfdownloader.app.R
-import com.srfdownloader.core.Messages
+import com.srfdownloader.app.AppLanguageStore
+import com.srfdownloader.core.AlbumPaths
+import com.srfdownloader.core.UserText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +26,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -71,7 +73,19 @@ class DownloadService : android.app.Service(), DownloadUi {
             gallery = GallerySaver(applicationContext),
             ytDlp = ytDlp,
             ui = this,
+            savedLine = { fileName, albumPath ->
+                val album = if (albumPath == AlbumPaths.MOVIES) {
+                    localized().getString(R.string.album_recents)
+                } else {
+                    AlbumPaths.labelFor(albumPath)
+                }
+                localized().getString(R.string.saved_detail, fileName, album)
+            },
         )
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase, AppLanguageStore.current(newBase)))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -94,12 +108,12 @@ class DownloadService : android.app.Service(), DownloadUi {
         }
         if (!running.compareAndSet(false, true)) {
             val current = DownloadState.flow.value
-            showOngoing(current.phase, current.detail, current.percent, current.indeterminate)
+            showOngoing(phrase(current.phase), current.detail, current.percent, current.indeterminate)
             return START_NOT_STICKY
         }
-        val phase = if (action == ACTION_UPDATE) Messages.UPDATING else Messages.ANALYZING
+        val phase = if (action == ACTION_UPDATE) UserText.UPDATING else UserText.ANALYZING
         DownloadState.begin(phase)
-        showOngoing(phase, "", null, true)
+        showOngoing(phrase(phase), "", null, true)
         wakeLock.acquire(WAKE_LOCK_MS)
         val input = intent.getStringExtra(EXTRA_INPUT).orEmpty()
         val albumPath = intent.getStringExtra(EXTRA_ALBUM).orEmpty()
@@ -113,9 +127,9 @@ class DownloadService : android.app.Service(), DownloadUi {
                     else -> worker.download(input, albumPath, trim, clipStart, clipEnd)
                 }
             } catch (cancelled: CancellationException) {
-                if (DownloadState.flow.value.busy) DownloadState.failure(Messages.INTERRUPTED)
+                if (DownloadState.flow.value.busy) DownloadState.failure(UserText.INTERRUPTED)
             } catch (error: Throwable) {
-                DownloadState.failure(UserErrors.toMessage(error))
+                DownloadState.failure(UserErrors.toNotice(error))
             } finally {
                 try {
                     showFinished(DownloadState.flow.value)
@@ -145,13 +159,13 @@ class DownloadService : android.app.Service(), DownloadUi {
         super.onDestroy()
     }
 
-    override fun phase(text: String, indeterminate: Boolean) {
+    override fun phase(text: UserText, indeterminate: Boolean) {
         lastUi = 0L
         DownloadState.phase(text, indeterminate)
-        showOngoing(text, DownloadState.flow.value.detail, null, indeterminate)
+        showOngoing(phrase(text), DownloadState.flow.value.detail, null, indeterminate)
     }
 
-    override fun bytes(phase: String, downloaded: Long, total: Long, quality: String?) {
+    override fun bytes(phase: UserText, downloaded: Long, total: Long, quality: String?) {
         val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else null
         val now = SystemClock.elapsedRealtime()
         val finished = total > 0 && downloaded >= total
@@ -160,15 +174,15 @@ class DownloadService : android.app.Service(), DownloadUi {
         lastUi = now
         val detail = formatDetail(downloaded, total, quality)
         DownloadState.progress(phase, detail, percent, percent == null)
-        showOngoing(phase, detail, percent, percent == null)
+        showOngoing(phrase(phase), detail, percent, percent == null)
     }
 
-    override fun success(phase: String, detail: String, percent: Int?) {
+    override fun success(phase: UserText, detail: String, percent: Int?) {
         DownloadState.success(phase, detail, percent)
     }
 
-    override fun failure(text: String) {
-        DownloadState.failure(text)
+    override fun failure(notice: AppNotice) {
+        DownloadState.failure(notice)
     }
 
     private fun showOngoing(title: String, text: String, percent: Int?, indeterminate: Boolean) {
@@ -185,8 +199,9 @@ class DownloadService : android.app.Service(), DownloadUi {
     }
 
     private fun showFinished(state: DownloadState.Ui) {
-        val text = if (state.detail.isNotBlank()) "${state.phase}\n${state.detail}" else state.phase
-        val notification = baseBuilder(getString(R.string.app_name), state.phase)
+        val phase = phrase(state.phase)
+        val text = if (state.detail.isNotBlank()) "$phase\n${state.detail}" else phase
+        val notification = baseBuilder(localized().getString(R.string.app_name), phase)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(false)
             .setAutoCancel(true)
@@ -218,25 +233,39 @@ class DownloadService : android.app.Service(), DownloadUi {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(CHANNEL_ID, "Téléchargements", NotificationManager.IMPORTANCE_LOW)
-        channel.description = "Progression des téléchargements"
+        val resources = localized()
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            resources.getString(R.string.channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        channel.description = resources.getString(R.string.channel_description)
         manager.createNotificationChannel(channel)
     }
 
     private fun formatDetail(downloaded: Long, total: Long, quality: String?): String {
-        val prefix = quality?.takeIf { it.isNotBlank() }?.let { "$it  ·  " }.orEmpty()
+        val resources = localized()
+        val size = downloaded / (1024.0 * 1024.0)
         val amount = if (total > 0) {
             val percent = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
-            "$percent %  ·  ${formatMo(downloaded)} / ${formatMo(total)}"
+            resources.getString(
+                R.string.progress_of,
+                percent,
+                resources.getString(R.string.size_mb, size),
+                resources.getString(R.string.size_mb, total / (1024.0 * 1024.0)),
+            )
         } else {
-            "${formatMo(downloaded)} téléchargés"
+            resources.getString(R.string.progress_partial, resources.getString(R.string.size_mb, size))
         }
+        val prefix = quality?.takeIf { it.isNotBlank() }?.let { "$it  ·  " }.orEmpty()
         return prefix + amount
     }
 
-    private fun formatMo(bytes: Long): String {
-        return String.format(Locale.FRANCE, "%.1f Mo", bytes / (1024.0 * 1024.0))
-    }
+    private fun phrase(text: UserText): String = localized().getString(Texts.res(text))
+
+    private fun phrase(notice: AppNotice): String = Texts.resolve(localized(), notice)
+
+    private fun localized(): Context = LocaleHelper.wrap(this, AppLanguageStore.current(this))
 
     companion object {
         const val ACTION_DOWNLOAD = "com.srfdownloader.app.DOWNLOAD"

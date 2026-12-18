@@ -1,48 +1,58 @@
 package com.srfdownloader.app.download
 
+import com.srfdownloader.core.ClipError
+import com.srfdownloader.core.ClipField
 import com.srfdownloader.core.DrmSignals
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
-class UserMessageException(message: String) : IOException(message)
+class UserMessageException(val key: UserText) : IOException(key.name)
+
+class ClipRejectedException(val field: ClipField?, val error: ClipError) : IOException("clip")
 
 class SrgHttpException(val code: Int) : IOException("HTTP $code")
 
 object UserErrors {
-    fun toMessage(error: Throwable): String {
+    fun toNotice(error: Throwable): AppNotice {
+        generateSequence(error) { it.cause }
+            .filterIsInstance<ClipRejectedException>()
+            .firstOrNull()
+            ?.let { return AppNotice.Clip(it.field, it.error) }
+
         generateSequence(error) { it.cause }
             .filterIsInstance<UserMessageException>()
             .firstOrNull()
-            ?.message
-            ?.let { return it }
+            ?.let { return AppNotice.Fixed(it.key) }
 
         val combined = generateSequence(error) { it.cause }
             .joinToString("\n") { it.message.orEmpty() }
-        if (DrmSignals.isDrm(combined)) return Messages.DRM
+        if (DrmSignals.isDrm(combined)) return AppNotice.Fixed(UserText.DRM)
 
         generateSequence(error) { it.cause }
             .filterIsInstance<SrgHttpException>()
             .firstOrNull()
             ?.let { http ->
                 return when (http.code) {
-                    404, 410 -> Messages.NOT_FOUND
-                    403, 451 -> Messages.BLOCKED
-                    else -> "Le service a répondu ${http.code}."
+                    404, 410 -> AppNotice.Fixed(UserText.NOT_FOUND)
+                    403, 451 -> AppNotice.Fixed(UserText.BLOCKED)
+                    else -> AppNotice.Http(http.code)
                 }
             }
 
-        if (isNetwork(error)) return Messages.NETWORK
+        if (isNetwork(error)) return AppNotice.Fixed(UserText.NETWORK)
 
         val line = combined.lineSequence()
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && it != "clip" && !it.startsWith("HTTP ") }
             .lastOrNull { it.contains("ERROR", ignoreCase = true) }
-            ?: combined.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
-        if (line.isNullOrBlank()) return "Échec du téléchargement."
-        return "Échec : ${line.take(180)}"
+            ?: combined.lineSequence()
+                .map { it.trim() }
+                .lastOrNull { it.isNotEmpty() && it != "clip" && !it.all { char -> char.isUpperCase() || char == '_' } }
+        if (line.isNullOrBlank()) return AppNotice.Fixed(UserText.DOWNLOAD_FAILED)
+        return AppNotice.Detail(line.take(180))
     }
 
     private fun isNetwork(error: Throwable): Boolean {

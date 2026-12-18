@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,8 @@ import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -28,12 +31,15 @@ import com.srfdownloader.app.databinding.DialogNewAlbumBinding
 import com.srfdownloader.app.download.AlbumCatalog
 import com.srfdownloader.app.download.AlbumStore
 import com.srfdownloader.app.download.DownloadService
+import com.srfdownloader.app.download.AppNotice
 import com.srfdownloader.app.download.DownloadState
+import com.srfdownloader.app.download.Texts
 import com.srfdownloader.core.AlbumPaths
+import com.srfdownloader.core.AppLanguage
 import com.srfdownloader.core.ClipParseResult
 import com.srfdownloader.core.ClipRangeParser
 import com.srfdownloader.core.InputTargets
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import com.srfdownloader.core.VideoAlbum
 import kotlinx.coroutines.launch
 
@@ -50,7 +56,7 @@ class MainActivity : AppCompatActivity() {
         if (granted) {
             ensurePermissionsThen(action)
         } else {
-            DownloadState.failure(Messages.STORAGE_DENIED)
+            DownloadState.failure(UserText.STORAGE_DENIED)
         }
     }
 
@@ -67,6 +73,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.albums_denied, Toast.LENGTH_LONG).show()
             refreshAlbums(includeDevice = false)
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase, AppLanguageStore.current(newBase)))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,6 +114,10 @@ class MainActivity : AppCompatActivity() {
         }
         binding.trimStartInput.doAfterTextChanged { binding.trimError.isVisible = false }
         binding.trimEndInput.doAfterTextChanged { binding.trimError.isVisible = false }
+        binding.langFr.setOnClickListener { chooseLanguage(AppLanguage.FRENCH) }
+        binding.langDe.setOnClickListener { chooseLanguage(AppLanguage.GERMAN) }
+        binding.langIt.setOnClickListener { chooseLanguage(AppLanguage.ITALIAN) }
+        renderLanguages()
         binding.downloadButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_DOWNLOAD) }
         binding.cancelButton.setOnClickListener {
             startService(DownloadService.cancelIntent(this))
@@ -164,7 +178,7 @@ class MainActivity : AppCompatActivity() {
     private fun startDownload() {
         val text = binding.urlInput.text?.toString().orEmpty()
         if (InputTargets.primaryTarget(text) == null) {
-            DownloadState.failure(Messages.INVALID)
+            DownloadState.failure(UserText.INVALID)
             return
         }
         val trim = binding.trimSwitch.isChecked
@@ -173,7 +187,7 @@ class MainActivity : AppCompatActivity() {
         if (trim) {
             val parsed = ClipRangeParser.parse(clipStart, clipEnd)
             if (parsed is ClipParseResult.Rejected) {
-                binding.trimError.text = parsed.message
+                binding.trimError.text = Texts.resolve(this, AppNotice.Clip(parsed.field, parsed.error))
                 binding.trimError.isVisible = true
                 return
             }
@@ -192,7 +206,7 @@ class MainActivity : AppCompatActivity() {
                 ),
             )
         } catch (_: Exception) {
-            DownloadState.failure(Messages.START_FAILED)
+            DownloadState.failure(UserText.START_FAILED)
         }
     }
 
@@ -200,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         try {
             ContextCompat.startForegroundService(this, DownloadService.updateIntent(this))
         } catch (_: Exception) {
-            DownloadState.failure(Messages.UPDATE_FAIL)
+            DownloadState.failure(UserText.UPDATE_FAIL)
         }
     }
 
@@ -213,7 +227,7 @@ class MainActivity : AppCompatActivity() {
             ?.toString()
             ?.trim()
         if (text.isNullOrEmpty()) {
-            Toast.makeText(this, Messages.EMPTY_CLIPBOARD, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.msg_empty_clipboard), Toast.LENGTH_SHORT).show()
             return
         }
         binding.urlInput.setText(text)
@@ -229,7 +243,7 @@ class MainActivity : AppCompatActivity() {
     private fun render(state: DownloadState.Ui) {
         val idle = !state.busy
         binding.status.text = when {
-            state.busy || state.error || state.done -> state.phase
+            state.busy || state.error || state.done -> Texts.resolve(this, state.phase)
             else -> getString(R.string.ready_status)
         }
         binding.detail.text = state.detail
@@ -276,20 +290,20 @@ class MainActivity : AppCompatActivity() {
         albums += AlbumPaths.browseAction
         albums += AlbumPaths.createAction
         binding.albumInput.setAdapter(
-            ArrayAdapter(this, android.R.layout.simple_list_item_1, albums.map { it.label }),
+            ArrayAdapter(this, android.R.layout.simple_list_item_1, albums.map { labelOf(it) }),
         )
-        binding.albumInput.setText(selectedAlbum.label, false)
+        binding.albumInput.setText(labelOf(selectedAlbum), false)
     }
 
     private fun onAlbumPicked(position: Int) {
         val album = albums.getOrNull(position) ?: return
         if (album.isBrowseAction) {
-            binding.albumInput.setText(selectedAlbum.label, false)
+            binding.albumInput.setText(labelOf(selectedAlbum), false)
             offerDeviceAlbums(fromButton = true)
             return
         }
         if (album.isCreateAction) {
-            binding.albumInput.setText(selectedAlbum.label, false)
+            binding.albumInput.setText(labelOf(selectedAlbum), false)
             showNewAlbumDialog()
             return
         }
@@ -315,6 +329,31 @@ class MainActivity : AppCompatActivity() {
                 refreshAlbums(includeDevice = hasReadPermission())
             }
             .show()
+    }
+
+    private fun labelOf(album: VideoAlbum): String = when {
+        album.isCreateAction -> getString(R.string.new_album_action)
+        album.isBrowseAction -> getString(R.string.browse_albums)
+        album.relativePath == AlbumPaths.MOVIES -> getString(R.string.album_recents)
+        else -> album.label.ifBlank { AlbumPaths.labelFor(album.relativePath) }
+    }
+
+    private fun chooseLanguage(tag: String) {
+        if (AppLanguageStore.current(this) == tag) return
+        AppLanguageStore.save(this, tag)
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+    }
+
+    private fun renderLanguages() {
+        val current = AppLanguageStore.current(this)
+        styleChip(binding.langFr, current == AppLanguage.FRENCH)
+        styleChip(binding.langDe, current == AppLanguage.GERMAN)
+        styleChip(binding.langIt, current == AppLanguage.ITALIAN)
+    }
+
+    private fun styleChip(view: android.widget.TextView, active: Boolean) {
+        view.setBackgroundResource(if (active) R.drawable.bg_chip_active else android.R.color.transparent)
+        view.setTextColor(getColor(if (active) R.color.white else R.color.muted))
     }
 
     private fun offerDeviceAlbums(fromButton: Boolean) {

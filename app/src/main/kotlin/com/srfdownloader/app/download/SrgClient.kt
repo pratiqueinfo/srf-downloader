@@ -1,6 +1,6 @@
 package com.srfdownloader.app.download
 
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import com.srfdownloader.core.SrgUrn
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,7 +18,7 @@ class SrgClient(private val client: OkHttpClient) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw SrgHttpException(response.code)
-            if (body.isBlank()) throw UserMessageException(Messages.BAD_RESPONSE)
+            if (body.isBlank()) throw UserMessageException(UserText.BAD_RESPONSE)
             return body
         }
     }

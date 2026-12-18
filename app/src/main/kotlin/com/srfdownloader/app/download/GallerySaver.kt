@@ -11,7 +11,7 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import com.srfdownloader.core.AlbumPaths
 import com.srfdownloader.core.FilenameSanitizer
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -89,7 +89,7 @@ class GallerySaver(private val context: Context) {
                     onProgress(written, total)
                 }
                 if (total > 0 && written != total) {
-                    throw java.io.IOException("Copie incomplète.")
+                    throw UserMessageException(UserText.INCOMPLETE_COPY)
                 }
             }
         }
@@ -107,7 +107,7 @@ class GallerySaver(private val context: Context) {
                 last = error
             }
         }
-        throw last ?: UserMessageException(Messages.GALLERY)
+        throw last ?: UserMessageException(UserText.GALLERY)
     }
 
     @RequiresApi(29)
@@ -119,9 +119,9 @@ class GallerySaver(private val context: Context) {
         val primary = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = resolver.insert(primary, values)
             ?: resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw UserMessageException(Messages.GALLERY)
+            ?: throw UserMessageException(UserText.GALLERY)
         try {
-            val stream = resolver.openOutputStream(uri) ?: throw UserMessageException(Messages.GALLERY)
+            val stream = resolver.openOutputStream(uri) ?: throw UserMessageException(UserText.GALLERY)
             activeRelativePath = relativePath
             return Sink(displayName, uri, null, CountingOutputStream(stream))
         } catch (error: Throwable) {
@@ -133,10 +133,10 @@ class GallerySaver(private val context: Context) {
     @Suppress("DEPRECATION")
     private fun openLegacy(displayName: String): Sink {
         if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) {
-            throw UserMessageException(Messages.GALLERY)
+            throw UserMessageException(UserText.GALLERY)
         }
         val directory = legacyDirectory(activeRelativePath)
-        if (!directory.exists() && !directory.mkdirs()) throw UserMessageException(Messages.GALLERY)
+        if (!directory.exists() && !directory.mkdirs()) throw UserMessageException(UserText.GALLERY)
         val file = File(directory, displayName)
         return Sink(displayName, null, file, CountingOutputStream(FileOutputStream(file)))
     }

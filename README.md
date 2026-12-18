@@ -4,7 +4,7 @@
 
 Application Android (7.0+) pour télécharger les vidéos **publiques et sans DRM** des **médias du service public suisse (SSR / SRG SSR : Play SRF, Play RTS, Play RSI, RTR, SWI swissinfo.ch)** et les enregistrer dans la galerie.
 
-> Projet open source **indépendant**, **non affilié à la SSR / SRG SSR**.
+> Projet open source **indépendant**, **non affilié à la SSR / SRG SSR**. Interface en français, allemand et italien (FR · DE · IT).
 
 - **Galerie & albums** : choisissez la destination avant le téléchargement via **Album vidéo** (Récents, album existant ou nouvel album).
 - **Noms de fichiers propres** : les espaces sont remplacés par des `_`.

@@ -54,6 +54,56 @@
                     android:textColor="@color/muted"
                     android:textSize="14sp" />
             </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/languageGroup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_language"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <TextView
+                    android:id="@+id/langFr"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:contentDescription="@string/lang_fr_desc"
+                    android:gravity="center"
+                    android:minWidth="36dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/lang_fr"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/langDe"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:contentDescription="@string/lang_de_desc"
+                    android:gravity="center"
+                    android:minWidth="36dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/lang_de"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/langIt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:contentDescription="@string/lang_it_desc"
+                    android:gravity="center"
+                    android:minWidth="36dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/lang_it"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

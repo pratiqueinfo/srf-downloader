@@ -20,12 +20,12 @@ sealed class PlaybackChoice {
 
     data class Unavailable(val code: String) : PlaybackChoice()
 
-    fun errorMessage(): String? = when (this) {
-        is DrmProtected -> Messages.DRM
+    fun errorMessage(): UserText? = when (this) {
+        is DrmProtected -> UserText.DRM
         is Unavailable -> when (code) {
-            "blocked" -> Messages.BLOCKED
-            "parse" -> Messages.BAD_RESPONSE
-            else -> Messages.NO_STREAM
+            "blocked" -> UserText.BLOCKED
+            "parse" -> UserText.BAD_RESPONSE
+            else -> UserText.NO_STREAM
         }
         else -> null
     }

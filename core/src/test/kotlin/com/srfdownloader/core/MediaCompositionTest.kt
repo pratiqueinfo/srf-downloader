@@ -135,8 +135,7 @@ class MediaCompositionTest {
         )
         val choice = MediaComposition.choose(json)
         assertTrue(choice is PlaybackChoice.DrmProtected)
-        assertEquals(Messages.DRM, choice.errorMessage())
-        assertFalse(choice.errorMessage()!!.any { it == '\n' })
+        assertEquals(UserText.DRM, choice.errorMessage())
     }
 
     @Test
@@ -185,9 +184,9 @@ class MediaCompositionTest {
         blockedChapter.put("blockReason", "GEOBLOCK")
         blockedChapter.put("resourceList", JSONArray())
         blocked.put("chapterList", JSONArray().put(blockedChapter))
-        assertEquals(Messages.BLOCKED, MediaComposition.choose(blocked.toString()).errorMessage())
-        assertEquals(Messages.BAD_RESPONSE, MediaComposition.choose("{").errorMessage())
-        assertEquals(Messages.NO_STREAM, MediaComposition.choose("""{"chapterList":[]}""").errorMessage())
+        assertEquals(UserText.BLOCKED, MediaComposition.choose(blocked.toString()).errorMessage())
+        assertEquals(UserText.BAD_RESPONSE, MediaComposition.choose("{").errorMessage())
+        assertEquals(UserText.NO_STREAM, MediaComposition.choose("""{"chapterList":[]}""").errorMessage())
     }
 
     @Test

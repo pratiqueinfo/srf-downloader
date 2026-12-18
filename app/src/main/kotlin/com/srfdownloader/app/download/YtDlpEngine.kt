@@ -2,13 +2,12 @@ package com.srfdownloader.app.download
 
 import android.content.Context
 import com.srfdownloader.core.ClipRange
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import com.srfdownloader.core.YtDlpProgress
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
-import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 class YtDlpEngine(context: Context) {
@@ -95,7 +94,7 @@ class YtDlpEngine(context: Context) {
                 return directory.walkTopDown()
                     .filter { it.isFile && it.extension.equals("mp4", true) && it.length() > 0L }
                     .maxByOrNull { it.length() }
-                    ?: throw IOException(Messages.NO_MP4)
+                    ?: throw UserMessageException(UserText.NO_MP4)
             } catch (error: Throwable) {
                 directory.deleteRecursively()
                 throw error

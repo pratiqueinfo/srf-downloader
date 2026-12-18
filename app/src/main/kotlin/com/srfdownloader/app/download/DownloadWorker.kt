@@ -7,8 +7,8 @@ import com.srfdownloader.core.ClipRangeParser
 import com.srfdownloader.core.FilenameSanitizer
 import com.srfdownloader.core.InputTargets
 import com.srfdownloader.core.MediaComposition
-import com.srfdownloader.core.Messages
 import com.srfdownloader.core.PlaybackChoice
+import com.srfdownloader.core.UserText
 import com.srfdownloader.core.SrgUrn
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.coroutines.cancellation.CancellationException
@@ -21,10 +21,11 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 interface DownloadUi {
-    fun phase(text: String, indeterminate: Boolean = true)
-    fun bytes(phase: String, downloaded: Long, total: Long, quality: String?)
-    fun success(phase: String, detail: String, percent: Int?)
-    fun failure(text: String)
+    fun phase(text: UserText, indeterminate: Boolean = true)
+    fun bytes(phase: UserText, downloaded: Long, total: Long, quality: String?)
+    fun success(phase: UserText, detail: String, percent: Int?)
+    fun failure(notice: AppNotice)
+    fun failure(key: UserText) = failure(AppNotice.Fixed(key))
 }
 
 class DownloadWorker(
@@ -33,6 +34,7 @@ class DownloadWorker(
     private val gallery: GallerySaver,
     private val ytDlp: YtDlpEngine,
     private val ui: DownloadUi,
+    private val savedLine: (fileName: String, albumPath: String) -> String,
 ) {
     private var relativePath: String = AlbumPaths.MOVIES
 
@@ -47,36 +49,36 @@ class DownloadWorker(
         try {
             downloadInternal(raw, resolveClip(trim, clipStart, clipEnd))
         } catch (cancelled: CancellationException) {
-            ui.failure(Messages.INTERRUPTED)
+            ui.failure(UserText.INTERRUPTED)
             throw cancelled
         } catch (error: Throwable) {
             if (!coroutineContext.isActive) {
-                ui.failure(Messages.INTERRUPTED)
+                ui.failure(UserText.INTERRUPTED)
                 return
             }
-            ui.failure(UserErrors.toMessage(error))
+            ui.failure(UserErrors.toNotice(error))
         }
     }
 
     suspend fun update() {
         try {
-            ui.phase(Messages.PREPARING_ENGINE)
+            ui.phase(UserText.PREPARING_ENGINE)
             ytDlp.ensureInitialized()
-            ui.phase(Messages.UPDATING)
+            ui.phase(UserText.UPDATING)
             when (ytDlp.update()) {
-                YoutubeDL.UpdateStatus.DONE -> ui.success(Messages.UPDATE_OK, "", null)
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> ui.success(Messages.UPDATE_CURRENT, "", null)
-                null -> ui.failure(Messages.UPDATE_FAIL)
+                YoutubeDL.UpdateStatus.DONE -> ui.success(UserText.UPDATE_OK, "", null)
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> ui.success(UserText.UPDATE_CURRENT, "", null)
+                null -> ui.failure(UserText.UPDATE_FAIL)
             }
         } catch (cancelled: CancellationException) {
-            ui.failure(Messages.INTERRUPTED)
+            ui.failure(UserText.INTERRUPTED)
             throw cancelled
         } catch (_: Throwable) {
             if (!coroutineContext.isActive) {
-                ui.failure(Messages.INTERRUPTED)
+                ui.failure(UserText.INTERRUPTED)
                 return
             }
-            ui.failure(Messages.UPDATE_FAIL)
+            ui.failure(UserText.UPDATE_FAIL)
         }
     }
 
@@ -84,13 +86,13 @@ class DownloadWorker(
         if (!trim) return null
         return when (val parsed = ClipRangeParser.parse(clipStart, clipEnd)) {
             is ClipParseResult.Accepted -> parsed.range
-            is ClipParseResult.Rejected -> throw UserMessageException(parsed.message)
+            is ClipParseResult.Rejected -> throw ClipRejectedException(parsed.field, parsed.error)
         }
     }
 
     private suspend fun downloadInternal(raw: String, clip: ClipRange?) {
-        val target = InputTargets.primaryTarget(raw) ?: throw UserMessageException(Messages.INVALID)
-        ui.phase(Messages.ANALYZING)
+        val target = InputTargets.primaryTarget(raw) ?: throw UserMessageException(UserText.INVALID)
+        ui.phase(UserText.ANALYZING)
         gallery.cleanupStalePending()
         val urn = SrgUrn.parse(target) ?: if (InputTargets.isSrgHost(target)) {
             srgClient.findUrnOnPage(target)
@@ -113,10 +115,10 @@ class DownloadWorker(
                 }
                 is PlaybackChoice.DrmProtected -> {
                     // The public composition lists only DRM resources. Do not call yt-dlp.
-                    throw UserMessageException(Messages.DRM)
+                    throw UserMessageException(UserText.DRM)
                 }
                 is PlaybackChoice.Unavailable -> {
-                    throw UserMessageException(choice.errorMessage() ?: Messages.NO_STREAM)
+                    throw UserMessageException(choice.errorMessage() ?: UserText.NO_STREAM)
                 }
             }
         }
@@ -124,7 +126,7 @@ class DownloadWorker(
             saveWithEngine(target, null, clip)
             return
         }
-        throw UserMessageException(Messages.INVALID)
+        throw UserMessageException(UserText.INVALID)
     }
 
     private suspend fun saveProgressive(title: String, url: String, quality: String) {
@@ -133,21 +135,21 @@ class DownloadWorker(
             displayName = FilenameSanitizer.toMp4FileName(title),
             relativePath = relativePath,
             shouldContinue = { running.isActive },
-            onBeforeFinish = { ui.phase(Messages.SAVING) },
+            onBeforeFinish = { ui.phase(UserText.SAVING) },
         ) { output ->
             downloader.download(url, output, shouldContinue = { running.isActive }) { downloaded, total ->
-                ui.bytes(Messages.DOWNLOADING, downloaded, total, quality)
+                ui.bytes(UserText.DOWNLOADING, downloaded, total, quality)
             }
         }
-        ui.success(Messages.DONE, savedDetail(saved), 100)
+        ui.success(UserText.DONE, savedLine(saved, relativePath), 100)
     }
 
     private suspend fun saveWithEngine(url: String, knownTitle: String?, clip: ClipRange?) {
         val title = knownTitle ?: run {
-            ui.phase(Messages.PREPARING_ENGINE)
+            ui.phase(UserText.PREPARING_ENGINE)
             ytDlp.readTitle(url)
         }
-        val phase = if (clip != null) Messages.TRIMMING else Messages.DOWNLOADING
+        val phase = if (clip != null) UserText.TRIMMING else UserText.DOWNLOADING
         ui.phase(phase)
         val running = coroutineContext
         val file = coroutineScope {
@@ -166,7 +168,7 @@ class DownloadWorker(
                         return@download
                     }
                     if (merging) {
-                        ui.phase(if (clip != null) Messages.TRIMMING else Messages.MERGING)
+                        ui.phase(if (clip != null) UserText.TRIMMING else UserText.MERGING)
                     } else {
                         ui.bytes(phase, downloaded, total, null)
                     }
@@ -183,17 +185,14 @@ class DownloadWorker(
                 relativePath = relativePath,
                 file = file,
                 shouldContinue = { running.isActive },
-                onBeforeFinish = { ui.phase(Messages.SAVING) },
+                onBeforeFinish = { ui.phase(UserText.SAVING) },
             ) { written, total ->
-                ui.bytes(Messages.SAVING, written, total, null)
+                ui.bytes(UserText.SAVING, written, total, null)
             }
-            ui.success(Messages.DONE, savedDetail(saved), 100)
+            ui.success(UserText.DONE, savedLine(saved, relativePath), 100)
         } finally {
             file.parentFile?.deleteRecursively()
         }
     }
 
-    private fun savedDetail(fileName: String): String {
-        return "$fileName · ${AlbumPaths.labelFor(relativePath)}"
-    }
 }

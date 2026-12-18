@@ -1,11 +1,11 @@
 package com.srfdownloader.app.download
 
-import com.srfdownloader.core.Messages
+import com.srfdownloader.core.UserText
 import kotlinx.coroutines.flow.MutableStateFlow
 
 object DownloadState {
     data class Ui(
-        val phase: String = Messages.IDLE,
+        val phase: AppNotice = AppNotice.Fixed(UserText.IDLE),
         val detail: String = "",
         val percent: Int? = null,
         val indeterminate: Boolean = false,
@@ -16,18 +16,24 @@ object DownloadState {
 
     val flow = MutableStateFlow(Ui())
 
-    fun begin(phase: String) {
-        flow.value = Ui(phase = phase, indeterminate = true, busy = true)
+    fun begin(phase: UserText) {
+        flow.value = Ui(phase = AppNotice.Fixed(phase), indeterminate = true, busy = true)
     }
 
-    fun phase(text: String, indeterminate: Boolean) {
+    fun phase(text: UserText, indeterminate: Boolean) {
         val current = flow.value
-        flow.value = current.copy(phase = text, indeterminate = indeterminate, busy = true, error = false, done = false)
+        flow.value = current.copy(
+            phase = AppNotice.Fixed(text),
+            indeterminate = indeterminate,
+            busy = true,
+            error = false,
+            done = false,
+        )
     }
 
-    fun progress(phase: String, detail: String, percent: Int?, indeterminate: Boolean) {
+    fun progress(phase: UserText, detail: String, percent: Int?, indeterminate: Boolean) {
         flow.value = Ui(
-            phase = phase,
+            phase = AppNotice.Fixed(phase),
             detail = detail,
             percent = percent,
             indeterminate = indeterminate,
@@ -35,11 +41,15 @@ object DownloadState {
         )
     }
 
-    fun success(phase: String, detail: String, percent: Int?) {
-        flow.value = Ui(phase = phase, detail = detail, percent = percent, busy = false, done = true)
+    fun success(phase: UserText, detail: String, percent: Int?) {
+        flow.value = Ui(phase = AppNotice.Fixed(phase), detail = detail, percent = percent, busy = false, done = true)
     }
 
-    fun failure(text: String) {
-        flow.value = Ui(phase = text, busy = false, error = true)
+    fun failure(notice: AppNotice) {
+        flow.value = Ui(phase = notice, busy = false, error = true)
+    }
+
+    fun failure(key: UserText) {
+        failure(AppNotice.Fixed(key))
     }
 }

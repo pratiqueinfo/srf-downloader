@@ -30,18 +30,18 @@ class ClipRangeParserTest {
 
     @Test
     fun rejectsEmptyDotPartsAndMixedSeparators() {
-        assertRejected("0..10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected(".10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("0.10.", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("10.", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected(":10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("0:.10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("5:30.5", "6:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("60.00", "1:10:00", "Début : ${ClipRangeParser.MINUTES}")
-        assertRejected("0.60.00", "1:10:00", "Début : ${ClipRangeParser.MINUTES}")
-        assertRejected("0.60", "1:10:00", "Début : ${ClipRangeParser.SECONDS}")
-        assertRejected("0.0.60", "0:01:00", "Début : ${ClipRangeParser.SECONDS}")
-        assertRejected("0.2.30", "0.0.10", ClipRangeParser.END_NOT_AFTER_START)
+        assertRejected("0..10", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected(".10", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("0.10.", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("10.", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected(":10", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("0:.10", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("5:30.5", "6:00", ClipField.START, ClipError.INVALID)
+        assertRejected("60.00", "1:10:00", ClipField.START, ClipError.MINUTES)
+        assertRejected("0.60.00", "1:10:00", ClipField.START, ClipError.MINUTES)
+        assertRejected("0.60", "1:10:00", ClipField.START, ClipError.SECONDS)
+        assertRejected("0.0.60", "0:01:00", ClipField.START, ClipError.SECONDS)
+        assertRejected("0.2.30", "0.0.10", null, ClipError.END_BEFORE_START)
     }
 
     @Test
@@ -72,30 +72,30 @@ class ClipRangeParserTest {
 
     @Test
     fun rejectsInvalidSyntaxNegativesAndOutOfRangeFields() {
-        assertRejected("abc", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("1", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("1:2:3:4", "2:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("5:30.5", "6:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("0: 05:30", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
-        assertRejected("-1:00", "2:00", "Début : ${ClipRangeParser.NEGATIVE}")
-        assertRejected("0:-5:30", "1:00", "Début : ${ClipRangeParser.NEGATIVE}")
-        assertRejected("1:00", "-5", "Fin : ${ClipRangeParser.NEGATIVE}")
-        assertRejected("0:60:00", "1:10:00", "Début : ${ClipRangeParser.MINUTES}")
-        assertRejected("60:00", "1:10:00", "Début : ${ClipRangeParser.MINUTES}")
-        assertRejected("0:05:00", "60:00", "Fin : ${ClipRangeParser.MINUTES}")
-        assertRejected("0:05:00", "0:60", "Fin : ${ClipRangeParser.SECONDS}")
-        assertRejected("0:05:60", "0:06:00", "Début : ${ClipRangeParser.SECONDS}")
-        assertRejected("0:05:00", "5:60", "Fin : ${ClipRangeParser.SECONDS}")
-        assertRejected("   ", "", ClipRangeParser.NEED_BOUND)
-        assertRejected(null, null, ClipRangeParser.NEED_BOUND)
+        assertRejected("abc", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("1", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("1:2:3:4", "2:00", ClipField.START, ClipError.INVALID)
+        assertRejected("5:30.5", "6:00", ClipField.START, ClipError.INVALID)
+        assertRejected("0: 05:30", "1:00", ClipField.START, ClipError.INVALID)
+        assertRejected("-1:00", "2:00", ClipField.START, ClipError.NEGATIVE)
+        assertRejected("0:-5:30", "1:00", ClipField.START, ClipError.NEGATIVE)
+        assertRejected("1:00", "-5", ClipField.END, ClipError.NEGATIVE)
+        assertRejected("0:60:00", "1:10:00", ClipField.START, ClipError.MINUTES)
+        assertRejected("60:00", "1:10:00", ClipField.START, ClipError.MINUTES)
+        assertRejected("0:05:00", "60:00", ClipField.END, ClipError.MINUTES)
+        assertRejected("0:05:00", "0:60", ClipField.END, ClipError.SECONDS)
+        assertRejected("0:05:60", "0:06:00", ClipField.START, ClipError.SECONDS)
+        assertRejected("0:05:00", "5:60", ClipField.END, ClipError.SECONDS)
+        assertRejected("   ", "", null, ClipError.NEED_BOUND)
+        assertRejected(null, null, null, ClipError.NEED_BOUND)
     }
 
     @Test
     fun rejectsEndThatIsNotStrictlyAfterStart() {
-        assertRejected("0:12:00", "0:05:30", ClipRangeParser.END_NOT_AFTER_START)
-        assertRejected("5:30", "5:30", ClipRangeParser.END_NOT_AFTER_START)
-        assertRejected("1:00:00", "0:30:00", ClipRangeParser.END_NOT_AFTER_START)
-        assertRejected("0:00:00", "0:00:00", ClipRangeParser.END_NOT_AFTER_START)
+        assertRejected("0:12:00", "0:05:30", null, ClipError.END_BEFORE_START)
+        assertRejected("5:30", "5:30", null, ClipError.END_BEFORE_START)
+        assertRejected("1:00:00", "0:30:00", null, ClipError.END_BEFORE_START)
+        assertRejected("0:00:00", "0:00:00", null, ClipError.END_BEFORE_START)
     }
 
     @Test
@@ -167,10 +167,12 @@ class ClipRangeParserTest {
         assertEquals(suffix, range.fileNameSuffix)
     }
 
-    private fun assertRejected(start: String?, end: String?, message: String) {
+    private fun assertRejected(start: String?, end: String?, field: ClipField?, error: ClipError) {
         val result = ClipRangeParser.parse(start, end)
-        assertTrue(result is ClipParseResult.Rejected)
-        assertEquals(message, (result as ClipParseResult.Rejected).message)
+        assertTrue(result.toString(), result is ClipParseResult.Rejected)
+        val rejected = result as ClipParseResult.Rejected
+        assertEquals(field, rejected.field)
+        assertEquals(error, rejected.error)
     }
 
     private fun accepted(start: String?, end: String?): ClipRange {
