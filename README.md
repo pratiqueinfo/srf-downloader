@@ -1,6 +1,10 @@
+**Français** · [Deutsch](README.de.md) · [Italiano](README.it.md)
+
 # SRF Downloader
 
-Application Android qui télécharge les vidéos **publiques et sans DRM** depuis Play SRF, RTS, RSI, RTR et SWI, puis les enregistre dans la galerie.
+Application Android qui télécharge les vidéos **publiques et sans DRM** des **médias du service public suisse (SSR / SRG SSR : Play SRF, Play RTS, Play RSI, RTR, SWI swissinfo.ch)**, puis les enregistre dans la galerie.
+
+> Projet open source **indépendant**, **non affilié à la SSR / SRG SSR** (SRF, RTS, RSI, RTR, SWI).
 
 Le nom de fichier ne contient pas d’espace : les blancs deviennent des `_`, par exemple `10_vor_10_vom_03.12.2026.mp4`. Avant le téléchargement, **Album vidéo** choisit la destination : Récents (Movies), un album déjà présent sur l’appareil, ou un nouvel album. Un partage (`ACTION_SEND`, `text/plain`) remplit le lien sans lancer le téléchargement. **Mettre à jour yt-dlp** met à jour le moteur intégré sans réinstaller l’application.
 
