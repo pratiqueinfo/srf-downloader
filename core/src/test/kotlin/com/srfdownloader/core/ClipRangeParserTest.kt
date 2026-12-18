@@ -17,6 +17,34 @@ class ClipRangeParserTest {
     }
 
     @Test
+    fun acceptsDotSeparatorsAndNormalizesToColonClocks() {
+        assertRange("0.0.10", "0.2.30", 10L, 150L, "*00:00:10-00:02:30", "_00-00-10_00-02-30")
+        assertRange("0.2.30", "0:05:00", 150L, 300L, "*00:02:30-00:05:00", "_00-02-30_00-05-00")
+        assertRange("0.10", "1.25.30", 10L, 5130L, "*00:00:10-01:25:30", "_00-00-10_01-25-30")
+        assertRange("0:0:10", "0:2:30", 10L, 150L, "*00:00:10-00:02:30", "_00-00-10_00-02-30")
+        assertRange("0:10", "1:25:30", 10L, 5130L, "*00:00:10-01:25:30", "_00-00-10_01-25-30")
+        val name = accepted("0.0.10", "0.2.30").displayFileName("Journal")
+        assertEquals("Journal_00-00-10_00-02-30.mp4", name)
+        assertFalse(name.contains(':') || name.contains(' '))
+    }
+
+    @Test
+    fun rejectsEmptyDotPartsAndMixedSeparators() {
+        assertRejected("0..10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected(".10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected("0.10.", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected("10.", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected(":10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected("0:.10", "1:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected("5:30.5", "6:00", "Début : ${ClipRangeParser.INVALID_TIME}")
+        assertRejected("60.00", "1:10:00", "Début : ${ClipRangeParser.MINUTES}")
+        assertRejected("0.60.00", "1:10:00", "Début : ${ClipRangeParser.MINUTES}")
+        assertRejected("0.60", "1:10:00", "Début : ${ClipRangeParser.SECONDS}")
+        assertRejected("0.0.60", "0:01:00", "Début : ${ClipRangeParser.SECONDS}")
+        assertRejected("0.2.30", "0.0.10", ClipRangeParser.END_NOT_AFTER_START)
+    }
+
+    @Test
     fun acceptsMinuteSecondAndTrimsWhitespace() {
         assertRange("5:30", "12:00", 330L, 720L, "*00:05:30-00:12:00", "_00-05-30_00-12-00")
         assertRange("05:30", "12:00", 330L, 720L, "*00:05:30-00:12:00", "_00-05-30_00-12-00")

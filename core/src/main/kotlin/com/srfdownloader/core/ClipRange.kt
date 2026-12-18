@@ -25,7 +25,7 @@ data class ClipRange(
 }
 
 object ClipRangeParser {
-    const val INVALID_TIME = "Format d'heure invalide. Utilisez h:m:s (ex. 0:05:30) ou m:s (ex. 5:30)."
+    const val INVALID_TIME = "Format d'heure invalide. Utilisez h.m.s ou h:m:s (ex. 0.0.10 ou 0:05:30), ou m.s / m:s (ex. 0.10)."
     const val NEGATIVE = "Les temps négatifs ne sont pas acceptés."
     const val MINUTES = "Les minutes doivent être inférieures à 60."
     const val SECONDS = "Les secondes doivent être inférieures à 60."
@@ -33,7 +33,7 @@ object ClipRangeParser {
     const val END_NOT_AFTER_START = "La fin doit être après le début."
 
     private val digits = Regex("\\d+")
-    private val negativeComponent = Regex("(^|:)-\\d")
+    private val negativeComponent = Regex("(^|[.:])-\\d")
 
     fun parse(startRaw: String?, endRaw: String?): ClipParseResult {
         val start = parseBound(startRaw, "Début")
@@ -68,7 +68,10 @@ object ClipRangeParser {
         val text = raw?.trim { it.isWhitespace() }.orEmpty()
         if (text.isEmpty()) return Bound.Value(null)
         if (negativeComponent.containsMatchIn(text)) return Bound.Invalid("$label : $NEGATIVE")
-        val parts = text.split(':')
+        val hasDot = '.' in text
+        val hasColon = ':' in text
+        if (hasDot == hasColon) return Bound.Invalid("$label : $INVALID_TIME")
+        val parts = text.split(if (hasDot) '.' else ':')
         if (parts.size !in 2..3 || parts.any { !digits.matches(it) }) {
             return Bound.Invalid("$label : $INVALID_TIME")
         }

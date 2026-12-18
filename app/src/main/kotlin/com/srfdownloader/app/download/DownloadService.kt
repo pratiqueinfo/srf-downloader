@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.Locale
@@ -38,6 +39,7 @@ class DownloadService : android.app.Service(), DownloadUi {
     private lateinit var worker: DownloadWorker
     private lateinit var downloader: ProgressiveDownloader
     private lateinit var ytDlp: YtDlpEngine
+    private var activeJob: Job? = null
     private var lastUi = 0L
     private var lastPercent: Int? = null
 
@@ -79,6 +81,17 @@ class DownloadService : android.app.Service(), DownloadUi {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (action == ACTION_CANCEL) {
+            val active = activeJob
+            if (active == null) {
+                stopSelf()
+            } else {
+                downloader.cancel()
+                ytDlp.cancel()
+                active.cancel()
+            }
+            return START_NOT_STICKY
+        }
         if (!running.compareAndSet(false, true)) {
             val current = DownloadState.flow.value
             showOngoing(current.phase, current.detail, current.percent, current.indeterminate)
@@ -113,7 +126,9 @@ class DownloadService : android.app.Service(), DownloadUi {
                 }
             }
         }
+        activeJob = job
         job.invokeOnCompletion { cause ->
+            if (activeJob === job) activeJob = null
             if (cause is CancellationException) {
                 downloader.cancel()
                 ytDlp.cancel()
@@ -226,6 +241,7 @@ class DownloadService : android.app.Service(), DownloadUi {
     companion object {
         const val ACTION_DOWNLOAD = "com.srfdownloader.app.DOWNLOAD"
         const val ACTION_UPDATE = "com.srfdownloader.app.UPDATE"
+        const val ACTION_CANCEL = "com.srfdownloader.app.CANCEL"
         const val EXTRA_INPUT = "input"
         const val EXTRA_ALBUM = "album"
         const val EXTRA_TRIM = "trim"
@@ -256,6 +272,12 @@ class DownloadService : android.app.Service(), DownloadUi {
         fun updateIntent(context: Context): Intent {
             return Intent(context, DownloadService::class.java).apply {
                 action = ACTION_UPDATE
+            }
+        }
+
+        fun cancelIntent(context: Context): Intent {
+            return Intent(context, DownloadService::class.java).apply {
+                action = ACTION_CANCEL
             }
         }
     }

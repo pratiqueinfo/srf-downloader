@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SRF Downloader</string>
-    <string name="subtitle">Télécharge les vidéos publiques sans DRM (SRF, RTS, RSI, RTR, SWI) et les enregistre dans l’album choisi. Les vidéos protégées par DRM ne sont pas prises en charge.</string>
+    <string name="channels">SRF · RTS · RSI · RTR · SWI</string>
+    <string name="link_label">Lien vidéo</string>
+    <string name="url_placeholder">https://www.srf.ch/play/tv/...</string>
     <string name="album_label">Album vidéo</string>
     <string name="browse_albums">Voir mes albums</string>
     <string name="new_album_title">Nouvel album</string>
@@ -10,17 +12,14 @@
     <string name="cancel">Annuler</string>
     <string name="invalid_album">Nom d’album invalide. La vidéo ira dans Récents (Movies).</string>
     <string name="albums_denied">Les albums de l’appareil restent masqués sans cette autorisation.</string>
-    <string name="url_hint">Lien Play ou URN SRG</string>
     <string name="paste">Coller</string>
-    <string name="clear">Effacer</string>
-    <string name="trim_switch">Couper un extrait (coupe exacte)</string>
+    <string name="trim_switch">Couper un extrait</string>
     <string name="trim_start">Début</string>
     <string name="trim_end">Fin</string>
-    <string name="trim_start_placeholder">00:00:00</string>
-    <string name="trim_end_placeholder">00:05:00</string>
-    <string name="trim_help">Format h:m:s, ex. 0:05:30. Laissez un champ vide pour début ou fin.</string>
+    <string name="trim_start_placeholder">0.0.10</string>
+    <string name="trim_end_placeholder">0.2.30</string>
+    <string name="trim_help">Format h.m.s (point ou :) · coupe exacte</string>
     <string name="download">Télécharger</string>
     <string name="update_ytdlp">Mettre à jour yt-dlp</string>
-    <string name="update_help">Met à jour le moteur intégré, sans réinstaller l’application.</string>
-    <string name="idle_status">Collez un lien public, puis touchez Télécharger.</string>
+    <string name="ready_status">Prêt · v1.3.0</string>
 </resources>

@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
+import android.text.method.NumberKeyListener
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +22,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.srfdownloader.app.databinding.ActivityMainBinding
 import com.srfdownloader.app.databinding.DialogNewAlbumBinding
@@ -74,27 +75,28 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.WHITE
+        window.navigationBarColor = Color.WHITE
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
         WindowCompat.getInsetsController(window, binding.root).apply {
-            isAppearanceLightStatusBars = !night
-            isAppearanceLightNavigationBars = !night
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
         binding.progress.max = 100
         binding.albumInput.keyListener = null
+        val timeKeys = TimeKeyListener()
+        binding.trimStartInput.keyListener = timeKeys
+        binding.trimEndInput.keyListener = timeKeys
         binding.pasteButton.setOnClickListener { paste() }
-        binding.clearButton.setOnClickListener { binding.urlInput.text?.clear() }
         binding.albumInput.setOnItemClickListener { _, _, position, _ -> onAlbumPicked(position) }
         binding.albumInput.setOnClickListener {
             offerDeviceAlbums(fromButton = false)
             binding.albumInput.showDropDown()
         }
-        binding.browseAlbumsButton.setOnClickListener { offerDeviceAlbums(fromButton = true) }
         binding.trimSwitch.setOnCheckedChangeListener { _, checked ->
             binding.trimFields.isVisible = checked
             binding.trimHelp.isVisible = checked
@@ -103,6 +105,9 @@ class MainActivity : AppCompatActivity() {
         binding.trimStartInput.doAfterTextChanged { binding.trimError.isVisible = false }
         binding.trimEndInput.doAfterTextChanged { binding.trimError.isVisible = false }
         binding.downloadButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_DOWNLOAD) }
+        binding.cancelButton.setOnClickListener {
+            startService(DownloadService.cancelIntent(this))
+        }
         binding.updateButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_UPDATE) }
         selectedAlbum = albumStore.selectedAlbum()
         refreshAlbums(includeDevice = hasReadPermission())
@@ -222,38 +227,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render(state: DownloadState.Ui) {
-        binding.status.text = state.phase
+        val idle = !state.busy
+        binding.status.text = when {
+            state.busy || state.error || state.done -> state.phase
+            else -> getString(R.string.ready_status)
+        }
         binding.detail.text = state.detail
         binding.detail.isVisible = state.detail.isNotBlank()
-        val showProgress = state.busy || (state.done && state.percent != null)
-        binding.progress.isVisible = showProgress
-        if (showProgress) {
+        binding.progress.isVisible = state.busy
+        if (state.busy) {
             binding.progress.isIndeterminate = state.indeterminate || state.percent == null
             if (!binding.progress.isIndeterminate) {
                 binding.progress.setProgressCompat(state.percent ?: 0, true)
             }
         }
-        val idle = !state.busy
-        binding.downloadButton.isEnabled = idle
+        binding.downloadButton.isVisible = idle
+        binding.cancelButton.isVisible = state.busy
         binding.updateButton.isEnabled = idle
         binding.pasteButton.isEnabled = idle
-        binding.clearButton.isEnabled = idle
-        binding.albumLayout.isEnabled = idle
+        binding.urlInput.isEnabled = idle
         binding.albumInput.isEnabled = idle
-        binding.browseAlbumsButton.isEnabled = idle
         binding.trimSwitch.isEnabled = idle
         binding.trimFields.isEnabled = idle
-        binding.trimStartLayout.isEnabled = idle
-        binding.trimEndLayout.isEnabled = idle
         binding.trimStartInput.isEnabled = idle
         binding.trimEndInput.isEnabled = idle
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
         binding.status.setTextColor(
             when {
-                state.error -> MaterialColors.getColor(binding.status, com.google.android.material.R.attr.colorError)
-                state.done -> if (night) 0xFF86EFAC.toInt() else 0xFF0E7A3D.toInt()
-                else -> MaterialColors.getColor(binding.status, com.google.android.material.R.attr.colorOnSurface)
+                state.error -> getColor(R.color.amber)
+                state.done -> getColor(R.color.blue)
+                state.busy -> getColor(R.color.ink)
+                else -> getColor(R.color.muted)
             },
         )
     }
@@ -270,6 +273,7 @@ class MainActivity : AppCompatActivity() {
         }
         albums.clear()
         albums += merged.values
+        albums += AlbumPaths.browseAction
         albums += AlbumPaths.createAction
         binding.albumInput.setAdapter(
             ArrayAdapter(this, android.R.layout.simple_list_item_1, albums.map { it.label }),
@@ -279,6 +283,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun onAlbumPicked(position: Int) {
         val album = albums.getOrNull(position) ?: return
+        if (album.isBrowseAction) {
+            binding.albumInput.setText(selectedAlbum.label, false)
+            offerDeviceAlbums(fromButton = true)
+            return
+        }
         if (album.isCreateAction) {
             binding.albumInput.setText(selectedAlbum.label, false)
             showNewAlbumDialog()
@@ -335,5 +344,15 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_PENDING = "pending_action"
         private const val KEY_ASKED_NOTIF = "asked_post_notifications"
         private const val KEY_ASKED_READ = "asked_read_video_albums"
+    }
+}
+
+private class TimeKeyListener : NumberKeyListener() {
+    override fun getAcceptedChars(): CharArray = ACCEPTED
+
+    override fun getInputType(): Int = InputType.TYPE_CLASS_PHONE
+
+    companion object {
+        private val ACCEPTED = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', ':')
     }
 }

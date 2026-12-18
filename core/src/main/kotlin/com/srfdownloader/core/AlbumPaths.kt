@@ -4,15 +4,18 @@ data class VideoAlbum(
     val label: String,
     val relativePath: String,
     val isCreateAction: Boolean = false,
+    val isBrowseAction: Boolean = false,
 )
 
 object AlbumPaths {
     const val MOVIES = "Movies/"
     const val RECENTS_LABEL = "Récents (Movies)"
     const val CREATE_LABEL = "+ Nouvel album…"
+    const val BROWSE_LABEL = "Voir mes albums"
 
     val recents = VideoAlbum(RECENTS_LABEL, MOVIES)
     val createAction = VideoAlbum(CREATE_LABEL, "", isCreateAction = true)
+    val browseAction = VideoAlbum(BROWSE_LABEL, "", isBrowseAction = true)
 
     private val allowedRoots = listOf("Movies", "DCIM", "Pictures")
     private val forbidden = Regex("""[/\\:*?"<>|]""")
