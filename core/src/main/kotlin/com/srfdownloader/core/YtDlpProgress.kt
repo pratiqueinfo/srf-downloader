@@ -29,6 +29,10 @@ object YtDlpProgress {
             line.contains("Merging formats")
     }
 
+    fun isReencoding(line: String): Boolean {
+        return line.contains("[ffmpeg]", ignoreCase = true) || line.contains("frame=")
+    }
+
     private fun toBytes(amount: Double, unit: String): Long {
         val multiplier = when (unit.lowercase()) {
             "b" -> 1.0

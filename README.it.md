@@ -8,6 +8,7 @@ App Android (7.0+) per scaricare i video **pubblici e senza DRM** dei **media de
 
 - **Galleria e album**: scegli la destinazione prima del download tramite **Album vidéo** (Récents, album esistente o nuovo album).
 - **Nomi di file puliti**: gli spazi vengono sostituiti con `_`.
+- **Estratto esatto**: opzione « Couper un extrait » (`h:m:s`, con yt-dlp e FFmpeg) prima del download.
 - **Condivisione Android**: condividi un link verso l’app per inserirlo automaticamente.
 - **Motore aggiornato**: pulsante **Mettre à jour yt-dlp** integrato, senza reinstallare l’app.
 

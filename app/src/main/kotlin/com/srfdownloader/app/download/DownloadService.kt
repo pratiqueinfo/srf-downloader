@@ -90,11 +90,14 @@ class DownloadService : android.app.Service(), DownloadUi {
         wakeLock.acquire(WAKE_LOCK_MS)
         val input = intent.getStringExtra(EXTRA_INPUT).orEmpty()
         val albumPath = intent.getStringExtra(EXTRA_ALBUM).orEmpty()
+        val trim = intent.getBooleanExtra(EXTRA_TRIM, false)
+        val clipStart = intent.getStringExtra(EXTRA_CLIP_START).orEmpty()
+        val clipEnd = intent.getStringExtra(EXTRA_CLIP_END).orEmpty()
         val job = scope.launch {
             try {
                 when (action) {
                     ACTION_UPDATE -> worker.update()
-                    else -> worker.download(input, albumPath)
+                    else -> worker.download(input, albumPath, trim, clipStart, clipEnd)
                 }
             } catch (cancelled: CancellationException) {
                 if (DownloadState.flow.value.busy) DownloadState.failure(Messages.INTERRUPTED)
@@ -225,15 +228,28 @@ class DownloadService : android.app.Service(), DownloadUi {
         const val ACTION_UPDATE = "com.srfdownloader.app.UPDATE"
         const val EXTRA_INPUT = "input"
         const val EXTRA_ALBUM = "album"
+        const val EXTRA_TRIM = "trim"
+        const val EXTRA_CLIP_START = "clip_start"
+        const val EXTRA_CLIP_END = "clip_end"
         private const val CHANNEL_ID = "srf_downloads"
         private const val NOTIFICATION_ID = 1001
         private const val WAKE_LOCK_MS = 6L * 60L * 60L * 1000L
 
-        fun downloadIntent(context: Context, input: String, albumPath: String): Intent {
+        fun downloadIntent(
+            context: Context,
+            input: String,
+            albumPath: String,
+            trim: Boolean = false,
+            clipStart: String = "",
+            clipEnd: String = "",
+        ): Intent {
             return Intent(context, DownloadService::class.java).apply {
                 action = ACTION_DOWNLOAD
                 putExtra(EXTRA_INPUT, input)
                 putExtra(EXTRA_ALBUM, albumPath)
+                putExtra(EXTRA_TRIM, trim)
+                putExtra(EXTRA_CLIP_START, clipStart)
+                putExtra(EXTRA_CLIP_END, clipEnd)
             }
         }
 

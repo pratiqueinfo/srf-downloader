@@ -8,6 +8,7 @@ Application Android (7.0+) pour télécharger les vidéos **publiques et sans DR
 
 - **Galerie & albums** : choisissez la destination avant le téléchargement via **Album vidéo** (Récents, album existant ou nouvel album).
 - **Noms de fichiers propres** : les espaces sont remplacés par des `_`.
+- **Extrait exact** : option « Couper un extrait » (`h:m:s`, yt-dlp et FFmpeg) avant le téléchargement.
 - **Partage Android** : partagez un lien vers l’application pour le pré-remplir.
 - **Moteur à jour** : bouton **Mettre à jour yt-dlp** intégré, sans réinstaller l’application.
 

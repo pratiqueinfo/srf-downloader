@@ -21,6 +21,9 @@ class YtDlpProgressTest {
     @Test
     fun detectsMergerAndIgnoresUnrelatedLines() {
         assertTrue(YtDlpProgress.isMerging("[Merger] Merging formats into \"video.mp4\""))
+        assertTrue(YtDlpProgress.isReencoding("[ffmpeg] Destination: video.mp4"))
+        assertTrue(YtDlpProgress.isReencoding("frame=  120 fps=30 q=28 size=1024kB"))
+        assertFalse(YtDlpProgress.isReencoding("[download]  12.5% of 1.09GiB"))
         assertNull(YtDlpProgress.parse("ERROR: This video is DRM protected"))
         assertTrue(DrmSignals.isDrm("ERROR: This video is DRM protected"))
         assertTrue(DrmSignals.isDrm("unsupported Widevine stream"))

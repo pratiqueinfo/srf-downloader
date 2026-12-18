@@ -8,6 +8,7 @@ Android-App (7.0+) zum Herunterladen **öffentlicher Videos ohne DRM** der **Med
 
 - **Galerie & Alben**: Zielordner vor dem Download über **Album vidéo** wählen (Récents, bestehendes oder neues Album).
 - **Saubere Dateinamen**: Leerzeichen werden durch `_` ersetzt.
+- **Exakter Ausschnitt**: optionales « Couper un extrait » (`h:m:s`, über yt-dlp und FFmpeg) vor dem Download.
 - **Android-Teilen**: Link an die App teilen, um ihn direkt einzufügen.
 - **Aktuelle Engine**: integrierte Schaltfläche **Mettre à jour yt-dlp**, ohne die App neu zu installieren.
 

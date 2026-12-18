@@ -1,6 +1,7 @@
 package com.srfdownloader.app.download
 
 import android.content.Context
+import com.srfdownloader.core.ClipRange
 import com.srfdownloader.core.Messages
 import com.srfdownloader.core.YtDlpProgress
 import com.yausername.ffmpeg.FFmpeg
@@ -8,6 +9,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 class YtDlpEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -50,6 +52,8 @@ class YtDlpEngine(context: Context) {
 
     fun download(
         url: String,
+        clip: ClipRange? = null,
+        shouldContinue: () -> Boolean = { true },
         onProgress: (downloaded: Long, total: Long, merging: Boolean) -> Unit,
     ): File {
         synchronized(lock) {
@@ -66,9 +70,17 @@ class YtDlpEngine(context: Context) {
                 request.addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
                 request.addOption("--merge-output-format", "mp4")
                 request.addOption("--remux-video", "mp4")
+                clip?.ytDlpOptions()?.forEach { (option, argument) ->
+                    if (argument == null) request.addOption(option) else request.addOption(option, argument)
+                }
                 request.addOption("-o", File(directory, "video.%(ext)s").absolutePath)
                 YoutubeDL.getInstance().execute(request, PROCESS_ID, false) { _, _, line ->
-                    if (YtDlpProgress.isMerging(line)) {
+                    if (!shouldContinue()) {
+                        cancel()
+                        return@execute
+                    }
+                    val reencoding = clip != null && YtDlpProgress.isReencoding(line)
+                    if (YtDlpProgress.isMerging(line) || reencoding) {
                         onProgress(0L, -1L, true)
                     } else {
                         val snapshot = YtDlpProgress.parse(line)
@@ -79,6 +91,7 @@ class YtDlpEngine(context: Context) {
                         }
                     }
                 }
+                if (!shouldContinue()) throw CancellationException()
                 return directory.walkTopDown()
                     .filter { it.isFile && it.extension.equals("mp4", true) && it.length() > 0L }
                     .maxByOrNull { it.length() }

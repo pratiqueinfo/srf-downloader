@@ -15,6 +15,7 @@ object Messages {
     const val DONE = "Terminé. La vidéo est dans Récents."
     const val SAVING = "Enregistrement dans la galerie…"
     const val DOWNLOADING = "Téléchargement en cours…"
+    const val TRIMMING = "Coupe exacte en cours… Le réencodage peut prendre un peu plus de temps."
     const val ANALYZING = "Analyse du lien…"
     const val PREPARING_ENGINE = "Préparation du moteur yt-dlp…"
     const val UPDATING = "Mise à jour de yt-dlp…"

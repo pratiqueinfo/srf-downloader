@@ -13,6 +13,12 @@
     <string name="url_hint">Lien Play ou URN SRG</string>
     <string name="paste">Coller</string>
     <string name="clear">Effacer</string>
+    <string name="trim_switch">Couper un extrait (coupe exacte)</string>
+    <string name="trim_start">Début</string>
+    <string name="trim_end">Fin</string>
+    <string name="trim_start_placeholder">00:00:00</string>
+    <string name="trim_end_placeholder">00:05:00</string>
+    <string name="trim_help">Format h:m:s, ex. 0:05:30. Laissez un champ vide pour début ou fin.</string>
     <string name="download">Télécharger</string>
     <string name="update_ytdlp">Mettre à jour yt-dlp</string>
     <string name="update_help">Met à jour le moteur intégré, sans réinstaller l’application.</string>

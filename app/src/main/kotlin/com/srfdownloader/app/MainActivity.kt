@@ -16,7 +16,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.srfdownloader.app.databinding.ActivityMainBinding
@@ -26,12 +29,12 @@ import com.srfdownloader.app.download.AlbumStore
 import com.srfdownloader.app.download.DownloadService
 import com.srfdownloader.app.download.DownloadState
 import com.srfdownloader.core.AlbumPaths
+import com.srfdownloader.core.ClipParseResult
+import com.srfdownloader.core.ClipRangeParser
 import com.srfdownloader.core.InputTargets
 import com.srfdownloader.core.Messages
 import com.srfdownloader.core.VideoAlbum
 import kotlinx.coroutines.launch
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.Lifecycle
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -92,6 +95,13 @@ class MainActivity : AppCompatActivity() {
             binding.albumInput.showDropDown()
         }
         binding.browseAlbumsButton.setOnClickListener { offerDeviceAlbums(fromButton = true) }
+        binding.trimSwitch.setOnCheckedChangeListener { _, checked ->
+            binding.trimFields.isVisible = checked
+            binding.trimHelp.isVisible = checked
+            if (!checked) binding.trimError.isVisible = false
+        }
+        binding.trimStartInput.doAfterTextChanged { binding.trimError.isVisible = false }
+        binding.trimEndInput.doAfterTextChanged { binding.trimError.isVisible = false }
         binding.downloadButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_DOWNLOAD) }
         binding.updateButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_UPDATE) }
         selectedAlbum = albumStore.selectedAlbum()
@@ -152,10 +162,29 @@ class MainActivity : AppCompatActivity() {
             DownloadState.failure(Messages.INVALID)
             return
         }
+        val trim = binding.trimSwitch.isChecked
+        val clipStart = binding.trimStartInput.text?.toString().orEmpty()
+        val clipEnd = binding.trimEndInput.text?.toString().orEmpty()
+        if (trim) {
+            val parsed = ClipRangeParser.parse(clipStart, clipEnd)
+            if (parsed is ClipParseResult.Rejected) {
+                binding.trimError.text = parsed.message
+                binding.trimError.isVisible = true
+                return
+            }
+        }
+        binding.trimError.isVisible = false
         try {
             ContextCompat.startForegroundService(
                 this,
-                DownloadService.downloadIntent(this, text, selectedAlbum.relativePath),
+                DownloadService.downloadIntent(
+                    this,
+                    text,
+                    selectedAlbum.relativePath,
+                    trim,
+                    clipStart,
+                    clipEnd,
+                ),
             )
         } catch (_: Exception) {
             DownloadState.failure(Messages.START_FAILED)
@@ -212,6 +241,12 @@ class MainActivity : AppCompatActivity() {
         binding.albumLayout.isEnabled = idle
         binding.albumInput.isEnabled = idle
         binding.browseAlbumsButton.isEnabled = idle
+        binding.trimSwitch.isEnabled = idle
+        binding.trimFields.isEnabled = idle
+        binding.trimStartLayout.isEnabled = idle
+        binding.trimEndLayout.isEnabled = idle
+        binding.trimStartInput.isEnabled = idle
+        binding.trimEndInput.isEnabled = idle
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         binding.status.setTextColor(
