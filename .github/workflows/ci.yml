@@ -25,14 +25,66 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
         run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_HOME:-}" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+            ANDROID_HOME="$ANDROID_SDK_ROOT"
+          fi
+          if [ -z "${ANDROID_HOME:-}" ] && [ -d /usr/local/lib/android/sdk ]; then
+            ANDROID_HOME="/usr/local/lib/android/sdk"
+          fi
+          if [ -z "${ANDROID_SDK_ROOT:-}" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            ANDROID_SDK_ROOT="$ANDROID_HOME"
+          fi
+
+          SDKMANAGER=""
+          for candidate in \
+            "${ANDROID_HOME:-}/cmdline-tools/latest/bin/sdkmanager" \
+            "${ANDROID_SDK_ROOT:-}/cmdline-tools/latest/bin/sdkmanager" \
+            "/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMANAGER" ] && command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "/usr/local/lib/android/sdk"; do
+              [ -n "$root" ] && [ -d "$root/cmdline-tools" ] || continue
+              found="$(find "$root/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort | tail -n 1)"
+              if [ -n "${found:-}" ] && [ -x "$found" ]; then
+                SDKMANAGER="$found"
+                break
+              fi
+            done
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable (ANDROID_HOME=${ANDROID_HOME:-} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-})"
+            exit 1
+          fi
+
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            ANDROID_HOME="$(cd "$(dirname "$SDKMANAGER")/../../.." && pwd)"
+          fi
+          if [ -z "${ANDROID_SDK_ROOT:-}" ]; then
+            ANDROID_SDK_ROOT="$ANDROID_HOME"
+          fi
+          {
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          } >> "$GITHUB_ENV"
+
+          echo "sdkmanager=$SDKMANAGER"
+          echo "ANDROID_HOME=$ANDROID_HOME"
           mkdir -p "$ANDROID_HOME/licenses"
-          printf '%s\n' "24333f8a63b6825ea9c5514f83c2829b004d1fee" "d56f5187479451eabf01fb78af6dfcb131a6481e" > "$ANDROID_HOME/licenses/android-sdk-license"
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
       - name: Test
         run: ./gradlew test
