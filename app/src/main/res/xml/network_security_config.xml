@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">srf.ch</domain>
+        <domain includeSubdomains="true">rts.ch</domain>
+        <domain includeSubdomains="true">rsi.ch</domain>
+        <domain includeSubdomains="true">rtr.ch</domain>
+        <domain includeSubdomains="true">swissinfo.ch</domain>
+        <domain includeSubdomains="true">srgssr.ch</domain>
+        <domain includeSubdomains="true">akamaihd.net</domain>
+        <domain includeSubdomains="true">akamaized.net</domain>
+        <domain includeSubdomains="true">akamai.net</domain>
+    </domain-config>
+</network-security-config>

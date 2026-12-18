@@ -1,0 +1,304 @@
+package com.srfdownloader.app
+
+import android.Manifest
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.widget.ArrayAdapter
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.srfdownloader.app.databinding.ActivityMainBinding
+import com.srfdownloader.app.databinding.DialogNewAlbumBinding
+import com.srfdownloader.app.download.AlbumCatalog
+import com.srfdownloader.app.download.AlbumStore
+import com.srfdownloader.app.download.DownloadService
+import com.srfdownloader.app.download.DownloadState
+import com.srfdownloader.core.AlbumPaths
+import com.srfdownloader.core.InputTargets
+import com.srfdownloader.core.Messages
+import com.srfdownloader.core.VideoAlbum
+import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private val albumStore by lazy { AlbumStore(this) }
+    private val albums = mutableListOf<VideoAlbum>()
+    private var selectedAlbum: VideoAlbum = AlbumPaths.recents
+    private var pendingAction: String? = null
+
+    private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingAction
+        pendingAction = null
+        if (granted) {
+            ensurePermissionsThen(action)
+        } else {
+            DownloadState.failure(Messages.STORAGE_DENIED)
+        }
+    }
+
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        val action = pendingAction
+        pendingAction = null
+        dispatch(action)
+    }
+
+    private val readPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            refreshAlbums(includeDevice = true)
+        } else {
+            Toast.makeText(this, R.string.albums_denied, Toast.LENGTH_LONG).show()
+            refreshAlbums(includeDevice = false)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingAction = savedInstanceState?.getString(KEY_PENDING)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, binding.root).apply {
+            isAppearanceLightStatusBars = !night
+            isAppearanceLightNavigationBars = !night
+        }
+        binding.progress.max = 100
+        binding.albumInput.keyListener = null
+        binding.pasteButton.setOnClickListener { paste() }
+        binding.clearButton.setOnClickListener { binding.urlInput.text?.clear() }
+        binding.albumInput.setOnItemClickListener { _, _, position, _ -> onAlbumPicked(position) }
+        binding.albumInput.setOnClickListener {
+            offerDeviceAlbums(fromButton = false)
+            binding.albumInput.showDropDown()
+        }
+        binding.browseAlbumsButton.setOnClickListener { offerDeviceAlbums(fromButton = true) }
+        binding.downloadButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_DOWNLOAD) }
+        binding.updateButton.setOnClickListener { ensurePermissionsThen(DownloadService.ACTION_UPDATE) }
+        selectedAlbum = albumStore.selectedAlbum()
+        refreshAlbums(includeDevice = hasReadPermission())
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                DownloadState.flow.collect { render(it) }
+            }
+        }
+        if (savedInstanceState == null) applySharedText(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_PENDING, pendingAction)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applySharedText(intent)
+    }
+
+    private fun ensurePermissionsThen(action: String?) {
+        if (action == null) return
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingAction = action
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        val asked = getPreferences(MODE_PRIVATE).getBoolean(KEY_ASKED_NOTIF, false)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            !asked
+        ) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean(KEY_ASKED_NOTIF, true).apply()
+            pendingAction = action
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        dispatch(action)
+    }
+
+    private fun dispatch(action: String?) {
+        when (action) {
+            DownloadService.ACTION_DOWNLOAD -> startDownload()
+            DownloadService.ACTION_UPDATE -> startUpdate()
+        }
+    }
+
+    private fun startDownload() {
+        val text = binding.urlInput.text?.toString().orEmpty()
+        if (InputTargets.primaryTarget(text) == null) {
+            DownloadState.failure(Messages.INVALID)
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                DownloadService.downloadIntent(this, text, selectedAlbum.relativePath),
+            )
+        } catch (_: Exception) {
+            DownloadState.failure(Messages.START_FAILED)
+        }
+    }
+
+    private fun startUpdate() {
+        try {
+            ContextCompat.startForegroundService(this, DownloadService.updateIntent(this))
+        } catch (_: Exception) {
+            DownloadState.failure(Messages.UPDATE_FAIL)
+        }
+    }
+
+    private fun paste() {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        val text = clipboard?.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(this)
+            ?.toString()
+            ?.trim()
+        if (text.isNullOrEmpty()) {
+            Toast.makeText(this, Messages.EMPTY_CLIPBOARD, Toast.LENGTH_SHORT).show()
+            return
+        }
+        binding.urlInput.setText(text)
+    }
+
+    private fun applySharedText(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        if (text.isEmpty()) return
+        binding.urlInput.setText(text)
+    }
+
+    private fun render(state: DownloadState.Ui) {
+        binding.status.text = state.phase
+        binding.detail.text = state.detail
+        binding.detail.isVisible = state.detail.isNotBlank()
+        val showProgress = state.busy || (state.done && state.percent != null)
+        binding.progress.isVisible = showProgress
+        if (showProgress) {
+            binding.progress.isIndeterminate = state.indeterminate || state.percent == null
+            if (!binding.progress.isIndeterminate) {
+                binding.progress.setProgressCompat(state.percent ?: 0, true)
+            }
+        }
+        val idle = !state.busy
+        binding.downloadButton.isEnabled = idle
+        binding.updateButton.isEnabled = idle
+        binding.pasteButton.isEnabled = idle
+        binding.clearButton.isEnabled = idle
+        binding.albumLayout.isEnabled = idle
+        binding.albumInput.isEnabled = idle
+        binding.browseAlbumsButton.isEnabled = idle
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        binding.status.setTextColor(
+            when {
+                state.error -> MaterialColors.getColor(binding.status, com.google.android.material.R.attr.colorError)
+                state.done -> if (night) 0xFF86EFAC.toInt() else 0xFF0E7A3D.toInt()
+                else -> MaterialColors.getColor(binding.status, com.google.android.material.R.attr.colorOnSurface)
+            },
+        )
+    }
+
+    private fun refreshAlbums(includeDevice: Boolean) {
+        val merged = linkedMapOf<String, VideoAlbum>()
+        merged[AlbumPaths.MOVIES] = AlbumPaths.recents
+        if (includeDevice && hasReadPermission()) {
+            AlbumCatalog.load(this).forEach { merged[it.relativePath] = it }
+        }
+        albumStore.customAlbums().forEach { merged[it.relativePath] = it }
+        if (!merged.containsKey(selectedAlbum.relativePath)) {
+            merged[selectedAlbum.relativePath] = selectedAlbum
+        }
+        albums.clear()
+        albums += merged.values
+        albums += AlbumPaths.createAction
+        binding.albumInput.setAdapter(
+            ArrayAdapter(this, android.R.layout.simple_list_item_1, albums.map { it.label }),
+        )
+        binding.albumInput.setText(selectedAlbum.label, false)
+    }
+
+    private fun onAlbumPicked(position: Int) {
+        val album = albums.getOrNull(position) ?: return
+        if (album.isCreateAction) {
+            binding.albumInput.setText(selectedAlbum.label, false)
+            showNewAlbumDialog()
+            return
+        }
+        selectedAlbum = album
+        albumStore.saveSelection(album)
+    }
+
+    private fun showNewAlbumDialog() {
+        val dialogBinding = DialogNewAlbumBinding.inflate(layoutInflater)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.new_album_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.create_album) { _, _ ->
+                val raw = dialogBinding.newAlbumInput.text?.toString().orEmpty()
+                if (AlbumPaths.sanitizeAlbumName(raw).isEmpty()) {
+                    Toast.makeText(this, R.string.invalid_album, Toast.LENGTH_LONG).show()
+                    selectedAlbum = AlbumPaths.recents
+                    albumStore.saveSelection(selectedAlbum)
+                } else {
+                    selectedAlbum = albumStore.rememberCustom(raw)
+                }
+                refreshAlbums(includeDevice = hasReadPermission())
+            }
+            .show()
+    }
+
+    private fun offerDeviceAlbums(fromButton: Boolean) {
+        if (hasReadPermission()) {
+            refreshAlbums(includeDevice = true)
+            return
+        }
+        val asked = getPreferences(MODE_PRIVATE).getBoolean(KEY_ASKED_READ, false)
+        if (!fromButton && asked) return
+        getPreferences(MODE_PRIVATE).edit().putBoolean(KEY_ASKED_READ, true).apply()
+        readPermission.launch(readPermissionName())
+    }
+
+    private fun hasReadPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(this, readPermissionName()) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun readPermissionName(): String {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+    }
+
+    companion object {
+        private const val KEY_PENDING = "pending_action"
+        private const val KEY_ASKED_NOTIF = "asked_post_notifications"
+        private const val KEY_ASKED_READ = "asked_read_video_albums"
+    }
+}

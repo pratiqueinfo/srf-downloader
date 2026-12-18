@@ -1,0 +1,180 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de publication (par exemple v1.1.0). Vide : tag courant, ou v suivi du versionName."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          mkdir -p "$ANDROID_HOME/licenses"
+          printf '%s\n' "24333f8a63b6825ea9c5514f83c2829b004d1fee" "d56f5187479451eabf01fb78af6dfcb131a6481e" > "$ANDROID_HOME/licenses/android-sdk-license"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0"
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          fi
+          case "$TAG" in
+            *[/\\]*|*[!0-9A-Za-z._+-]*)
+              echo "Tag invalide : $TAG"
+              exit 1
+              ;;
+            v*)
+              ;;
+            *)
+              echo "Le tag doit commencer par v : $TAG"
+              exit 1
+              ;;
+          esac
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Configure release signing
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          KEYSTORE="$RUNNER_TEMP/release.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            test -n "$ANDROID_KEYSTORE_PASSWORD"
+            test -n "$ANDROID_KEY_ALIAS"
+            test -n "$ANDROID_KEY_PASSWORD"
+            echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
+            echo "::add-mask::$ANDROID_KEY_PASSWORD"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            ALIAS="$ANDROID_KEY_ALIAS"
+            KEY_PASS="$ANDROID_KEY_PASSWORD"
+            echo "ephemeral=false" >> "$GITHUB_OUTPUT"
+          else
+            STORE_PASS="$(openssl rand -base64 24 | tr -d '\n')"
+            KEY_PASS="$STORE_PASS"
+            ALIAS="srf-downloader"
+            echo "::add-mask::$STORE_PASS"
+            keytool -genkeypair \
+              -keystore "$KEYSTORE" \
+              -storetype PKCS12 \
+              -alias "$ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=pratiqueinfo, O=pratiqueinfo, C=CH"
+            echo "ephemeral=true" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE"
+            echo "SIGNING_KEYSTORE_PASSWORD=$STORE_PASS"
+            echo "SIGNING_KEY_ALIAS=$ALIAS"
+            echo "SIGNING_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Test
+        run: ./gradlew test
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease
+
+      - name: Verify, name, and checksum the APK
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          set -eu
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "APK release signé introuvable : $APK"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose "$APK"
+          if "$AAPT" dump badging "$APK" | grep -q 'application-debuggable'; then
+            echo "L'APK release est debuggable"
+            exit 1
+          fi
+          if "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q 'android:debuggable.*=(type 0x12)0xffffffff'; then
+            echo "Le manifeste marque l'application comme debuggable"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$APK" "dist/SRF-Downloader-${TAG}.apk"
+          (
+            cd dist
+            sha256sum "SRF-Downloader-${TAG}.apk" > SHA256SUMS.txt
+          )
+
+      - name: Write release notes
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          EPHEMERAL: ${{ steps.signing.outputs.ephemeral }}
+        run: |
+          set -eu
+          {
+            echo "## SRF Downloader ${TAG}"
+            echo
+            echo "APK compilé par GitHub Actions à partir du code public de ce dépôt."
+            echo
+            echo "Contrôlez \`SRF-Downloader-${TAG}.apk\` avec l'empreinte SHA-256 de \`SHA256SUMS.txt\`."
+            echo
+            if [ "$EPHEMERAL" = "true" ]; then
+              echo "Cette publication est signée avec une clé créée pour cette exécution (\`CN=pratiqueinfo\`, \`O=pratiqueinfo\`, \`C=CH\`)."
+              echo "Configurer les secrets \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\` et \`ANDROID_KEY_PASSWORD\` permet les mises à jour sur place des prochaines publications."
+            else
+              echo "APK signé avec la clé de publication configurée dans les secrets du dépôt."
+            fi
+          } > release-notes.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.value }}
+          name: ${{ steps.tag.outputs.value }}
+          body_path: release-notes.md
+          files: |
+            dist/SRF-Downloader-${{ steps.tag.outputs.value }}.apk
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true
