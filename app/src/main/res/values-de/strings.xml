@@ -21,7 +21,7 @@
     <string name="cancel">Abbrechen</string>
     <string name="invalid_album">Ungültiger Albumname. Das Video wird in Neueste (Movies) gespeichert.</string>
     <string name="albums_denied">Die Alben des Geräts bleiben ohne diese Berechtigung ausgeblendet.</string>
-    <string name="trim_switch">Ausschnitt schneiden</string>
+    <string name="trim_switch">Ausschnitt schneiden (genauer Schnitt)</string>
     <string name="trim_start">Start</string>
     <string name="trim_end">Ende</string>
     <string name="trim_start_placeholder">0.0.10</string>
@@ -34,9 +34,9 @@
     <string name="clip_need_bound">Geben Sie mindestens einen Start oder ein Ende an.</string>
     <string name="clip_end_before_start">Das Ende muss nach dem Start liegen.</string>
     <string name="clip_field_error">%1$s : %2$s</string>
-    <string name="download">Herunterladen</string>
+    <string name="download">Video herunterladen</string>
     <string name="update_ytdlp">yt-dlp aktualisieren</string>
-    <string name="ready_status">Bereit · v1.4.0</string>
+    <string name="ready_status">Bereit · v1.5.0</string>
     <string name="msg_drm">Dieses Video ist durch DRM geschützt und wird nicht unterstützt.</string>
     <string name="msg_no_stream">Für dieses Video ist kein öffentlicher, ungeschützter Stream verfügbar.</string>
     <string name="msg_blocked">Dieses Video ist nicht verfügbar (geografische Einschränkung oder Sperre).</string>
@@ -74,4 +74,16 @@
     <string name="saved_detail">%1$s · %2$s</string>
     <string name="channel_name">Downloads</string>
     <string name="channel_description">Fortschritt der Downloads</string>
+
+    <string name="tab_srg">SSR / SRF</string>
+    <string name="tab_instagram">Instagram</string>
+    <string name="instagram_link_label">Instagram-Link</string>
+    <string name="instagram_link_help">Öffentliches Reel oder Video</string>
+    <string name="instagram_placeholder">https://www.instagram.com/reel/...</string>
+    <string name="folder_label">Ordner auf dem Handy</string>
+    <string name="folder_default">Movies / Instagram</string>
+    <string name="choose_folder">Ordner wählen…</string>
+    <string name="msg_invalid_instagram">Fügen Sie einen öffentlichen Instagram-Link ein: Reel, Beitrag, Video oder instagr.am.</string>
+    <string name="msg_instagram_private">Dieser Instagram-Beitrag ist privat oder verlangt eine Anmeldung. Nur öffentliche Inhalte werden unterstützt.</string>
+    <string name="msg_instagram_update">yt-dlp konnte diesen Instagram-Beitrag nicht lesen. Aktualisieren Sie yt-dlp und versuchen Sie es erneut.</string>
 </resources>

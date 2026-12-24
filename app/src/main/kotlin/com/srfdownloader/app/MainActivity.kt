@@ -31,6 +31,7 @@ import com.srfdownloader.app.databinding.DialogNewAlbumBinding
 import com.srfdownloader.app.download.AlbumCatalog
 import com.srfdownloader.app.download.AlbumStore
 import com.srfdownloader.app.download.DownloadService
+import com.srfdownloader.app.download.InstagramFolderStore
 import com.srfdownloader.app.download.AppNotice
 import com.srfdownloader.app.download.DownloadState
 import com.srfdownloader.app.download.Texts
@@ -38,7 +39,10 @@ import com.srfdownloader.core.AlbumPaths
 import com.srfdownloader.core.AppLanguage
 import com.srfdownloader.core.ClipParseResult
 import com.srfdownloader.core.ClipRangeParser
+import com.srfdownloader.core.AppSection
 import com.srfdownloader.core.InputTargets
+import com.srfdownloader.core.InstagramUrls
+import com.srfdownloader.core.ShareRouting
 import com.srfdownloader.core.UserText
 import com.srfdownloader.core.VideoAlbum
 import kotlinx.coroutines.launch
@@ -49,6 +53,8 @@ class MainActivity : AppCompatActivity() {
     private val albums = mutableListOf<VideoAlbum>()
     private var selectedAlbum: VideoAlbum = AlbumPaths.recents
     private var pendingAction: String? = null
+    private var section: AppSection = AppSection.SRG
+    private val folderStore by lazy { InstagramFolderStore(this) }
 
     private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pendingAction
@@ -64,6 +70,13 @@ class MainActivity : AppCompatActivity() {
         val action = pendingAction
         pendingAction = null
         dispatch(action)
+    }
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching { folderStore.save(uri) }
+            .onFailure { DownloadState.failure(UserText.GALLERY) }
+        renderFolder()
     }
 
     private val readPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -101,7 +114,13 @@ class MainActivity : AppCompatActivity() {
         val timeKeys = TimeKeyListener()
         binding.trimStartInput.keyListener = timeKeys
         binding.trimEndInput.keyListener = timeKeys
-        binding.pasteButton.setOnClickListener { paste() }
+        binding.pasteButton.setOnClickListener { paste(binding.urlInput) }
+        binding.instagramPasteButton.setOnClickListener { paste(binding.instagramUrlInput) }
+        binding.tabSrg.setOnClickListener { showSection(AppSection.SRG) }
+        binding.tabInstagram.setOnClickListener { showSection(AppSection.INSTAGRAM) }
+        binding.chooseFolderButton.setOnClickListener { folderPicker.launch(null) }
+        showSection(AppSection.SRG)
+        renderFolder()
         binding.albumInput.setOnItemClickListener { _, _, position, _ -> onAlbumPicked(position) }
         binding.albumInput.setOnClickListener {
             offerDeviceAlbums(fromButton = false)
@@ -176,8 +195,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startDownload() {
-        val text = binding.urlInput.text?.toString().orEmpty()
-        if (InputTargets.primaryTarget(text) == null) {
+        val instagram = section == AppSection.INSTAGRAM
+        val text = if (instagram) {
+            binding.instagramUrlInput.text?.toString().orEmpty()
+        } else {
+            binding.urlInput.text?.toString().orEmpty()
+        }
+        if (instagram) {
+            if (InstagramUrls.videoUrl(text) == null) {
+                DownloadState.failure(UserText.INVALID_INSTAGRAM)
+                return
+            }
+        } else if (InputTargets.primaryTarget(text) == null) {
             DownloadState.failure(UserText.INVALID)
             return
         }
@@ -203,6 +232,9 @@ class MainActivity : AppCompatActivity() {
                     trim,
                     clipStart,
                     clipEnd,
+                    instagram,
+                    if (instagram) folderStore.savedUri()?.toString() else null,
+                    if (instagram) folderStore.label() else null,
                 ),
             )
         } catch (_: Exception) {
@@ -218,7 +250,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun paste() {
+    private fun paste(target: android.widget.EditText) {
         val clipboard = getSystemService(ClipboardManager::class.java)
         val text = clipboard?.primaryClip
             ?.takeIf { it.itemCount > 0 }
@@ -230,14 +262,39 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, getString(R.string.msg_empty_clipboard), Toast.LENGTH_SHORT).show()
             return
         }
-        binding.urlInput.setText(text)
+        target.setText(text)
     }
 
     private fun applySharedText(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         if (text.isEmpty()) return
-        binding.urlInput.setText(text)
+        when (ShareRouting.sectionFor(text)) {
+            AppSection.INSTAGRAM -> {
+                showSection(AppSection.INSTAGRAM)
+                binding.instagramUrlInput.setText(text)
+            }
+            AppSection.SRG -> {
+                showSection(AppSection.SRG)
+                binding.urlInput.setText(text)
+            }
+            null -> {
+                if (section == AppSection.INSTAGRAM) binding.instagramUrlInput.setText(text)
+                else binding.urlInput.setText(text)
+            }
+        }
+    }
+
+    private fun showSection(next: AppSection) {
+        section = next
+        binding.srgSection.isVisible = next == AppSection.SRG
+        binding.instagramSection.isVisible = next == AppSection.INSTAGRAM
+        styleChip(binding.tabSrg, next == AppSection.SRG)
+        styleChip(binding.tabInstagram, next == AppSection.INSTAGRAM)
+    }
+
+    private fun renderFolder() {
+        binding.folderName.text = folderStore.label()
     }
 
     private fun render(state: DownloadState.Ui) {
@@ -259,7 +316,12 @@ class MainActivity : AppCompatActivity() {
         binding.cancelButton.isVisible = state.busy
         binding.updateButton.isEnabled = idle
         binding.pasteButton.isEnabled = idle
+        binding.instagramPasteButton.isEnabled = idle
         binding.urlInput.isEnabled = idle
+        binding.instagramUrlInput.isEnabled = idle
+        binding.chooseFolderButton.isEnabled = idle
+        binding.tabSrg.isEnabled = idle
+        binding.tabInstagram.isEnabled = idle
         binding.albumInput.isEnabled = idle
         binding.trimSwitch.isEnabled = idle
         binding.trimFields.isEnabled = idle

@@ -30,6 +30,9 @@ enum class UserText {
     INCOMPLETE,
     INCOMPLETE_COPY,
     DOWNLOAD_FAILED,
+    INVALID_INSTAGRAM,
+    INSTAGRAM_PRIVATE,
+    INSTAGRAM_UPDATE,
 }
 
 object DrmSignals {

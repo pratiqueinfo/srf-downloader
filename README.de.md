@@ -7,6 +7,7 @@ Android-App (7.0+) zum Herunterladen **öffentlicher Videos ohne DRM** der **Med
 > **Unabhängiges** Open-Source-Projekt, **nicht verbunden mit der SRG SSR**. Oberfläche auf Französisch, Deutsch und Italienisch (FR · DE · IT).
 
 - **Galerie & Alben**: Zielordner vor dem Download über **Videoalbum** wählen (Neueste, bestehendes oder neues Album).
+- **Instagram**: eigener Bereich für öffentliche Reels und Videos, mit Ordnerwahl auf dem Handy.
 - **Saubere Dateinamen**: Leerzeichen werden durch `_` ersetzt.
 - **Exakter Ausschnitt**: optionales **Ausschnitt schneiden** (`h:m:s`, über yt-dlp und FFmpeg) vor dem Download.
 - **Android-Teilen**: Link an die App teilen, um ihn direkt einzufügen.

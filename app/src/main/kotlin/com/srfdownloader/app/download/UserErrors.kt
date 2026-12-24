@@ -30,6 +30,7 @@ object UserErrors {
         val combined = generateSequence(error) { it.cause }
             .joinToString("\n") { it.message.orEmpty() }
         if (DrmSignals.isDrm(combined)) return AppNotice.Fixed(UserText.DRM)
+        instagramHint(combined)?.let { return AppNotice.Fixed(it) }
 
         generateSequence(error) { it.cause }
             .filterIsInstance<SrgHttpException>()
@@ -53,6 +54,23 @@ object UserErrors {
                 .lastOrNull { it.isNotEmpty() && it != "clip" && !it.all { char -> char.isUpperCase() || char == '_' } }
         if (line.isNullOrBlank()) return AppNotice.Fixed(UserText.DOWNLOAD_FAILED)
         return AppNotice.Detail(line.take(180))
+    }
+
+    private fun instagramHint(text: String): UserText? {
+        val lower = text.lowercase()
+        val mentionsInstagram = lower.contains("instagram")
+        if (!mentionsInstagram) return null
+        if (lower.contains("login") || lower.contains("log in") || lower.contains("sign in") ||
+            lower.contains("private") || lower.contains("restricted")
+        ) {
+            return UserText.INSTAGRAM_PRIVATE
+        }
+        if (lower.contains("unable to extract") || lower.contains("unsupported url") ||
+            lower.contains("please update") || lower.contains("update yt-dlp")
+        ) {
+            return UserText.INSTAGRAM_UPDATE
+        }
+        return null
     }
 
     private fun isNetwork(error: Throwable): Boolean {

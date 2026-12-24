@@ -71,13 +71,18 @@ class DownloadService : android.app.Service(), DownloadUi {
             srgClient = srgClient,
             downloader = downloader,
             gallery = GallerySaver(applicationContext),
+            treeSaver = DocumentTreeSaver(applicationContext),
             ytDlp = ytDlp,
             ui = this,
             savedLine = { fileName, albumPath ->
-                val album = if (albumPath == AlbumPaths.MOVIES) {
-                    localized().getString(R.string.album_recents)
-                } else {
-                    AlbumPaths.labelFor(albumPath)
+                val album = when (albumPath) {
+                    AlbumPaths.MOVIES -> localized().getString(R.string.album_recents)
+                    InstagramFolderStore.DEFAULT_PATH -> InstagramFolderStore.DEFAULT_LABEL
+                    else -> if (albumPath.startsWith("Movies/") || albumPath.startsWith("DCIM/") || albumPath.startsWith("Pictures/")) {
+                        AlbumPaths.labelFor(albumPath)
+                    } else {
+                        albumPath
+                    }
                 }
                 localized().getString(R.string.saved_detail, fileName, album)
             },
@@ -120,11 +125,22 @@ class DownloadService : android.app.Service(), DownloadUi {
         val trim = intent.getBooleanExtra(EXTRA_TRIM, false)
         val clipStart = intent.getStringExtra(EXTRA_CLIP_START).orEmpty()
         val clipEnd = intent.getStringExtra(EXTRA_CLIP_END).orEmpty()
+        val instagram = intent.getBooleanExtra(EXTRA_INSTAGRAM, false)
+        val folderUri = intent.getStringExtra(EXTRA_FOLDER_URI)
         val job = scope.launch {
             try {
                 when (action) {
                     ACTION_UPDATE -> worker.update()
-                    else -> worker.download(input, albumPath, trim, clipStart, clipEnd)
+                    else -> worker.download(
+                        input,
+                        albumPath,
+                        trim,
+                        clipStart,
+                        clipEnd,
+                        instagram,
+                        folderUri,
+                        intent.getStringExtra(EXTRA_FOLDER_LABEL),
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 if (DownloadState.flow.value.busy) DownloadState.failure(UserText.INTERRUPTED)
@@ -276,6 +292,9 @@ class DownloadService : android.app.Service(), DownloadUi {
         const val EXTRA_TRIM = "trim"
         const val EXTRA_CLIP_START = "clip_start"
         const val EXTRA_CLIP_END = "clip_end"
+        const val EXTRA_INSTAGRAM = "instagram"
+        const val EXTRA_FOLDER_URI = "folder_uri"
+        const val EXTRA_FOLDER_LABEL = "folder_label"
         private const val CHANNEL_ID = "srf_downloads"
         private const val NOTIFICATION_ID = 1001
         private const val WAKE_LOCK_MS = 6L * 60L * 60L * 1000L
@@ -287,6 +306,9 @@ class DownloadService : android.app.Service(), DownloadUi {
             trim: Boolean = false,
             clipStart: String = "",
             clipEnd: String = "",
+            instagram: Boolean = false,
+            folderUri: String? = null,
+            folderLabel: String? = null,
         ): Intent {
             return Intent(context, DownloadService::class.java).apply {
                 action = ACTION_DOWNLOAD
@@ -295,6 +317,9 @@ class DownloadService : android.app.Service(), DownloadUi {
                 putExtra(EXTRA_TRIM, trim)
                 putExtra(EXTRA_CLIP_START, clipStart)
                 putExtra(EXTRA_CLIP_END, clipEnd)
+                putExtra(EXTRA_INSTAGRAM, instagram)
+                putExtra(EXTRA_FOLDER_URI, folderUri)
+                putExtra(EXTRA_FOLDER_LABEL, folderLabel)
             }
         }
 

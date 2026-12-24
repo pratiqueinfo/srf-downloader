@@ -21,7 +21,7 @@
     <string name="cancel">Annulla</string>
     <string name="invalid_album">Nome dell’album non valido. Il video andrà in Recenti (Movies).</string>
     <string name="albums_denied">Gli album del dispositivo restano nascosti senza questa autorizzazione.</string>
-    <string name="trim_switch">Taglia un estratto</string>
+    <string name="trim_switch">Taglia un estratto (taglio esatto)</string>
     <string name="trim_start">Inizio</string>
     <string name="trim_end">Fine</string>
     <string name="trim_start_placeholder">0.0.10</string>
@@ -34,9 +34,9 @@
     <string name="clip_need_bound">Indica almeno un inizio o una fine.</string>
     <string name="clip_end_before_start">La fine deve essere dopo l’inizio.</string>
     <string name="clip_field_error">%1$s : %2$s</string>
-    <string name="download">Scarica</string>
+    <string name="download">Scarica il video</string>
     <string name="update_ytdlp">Aggiorna yt-dlp</string>
-    <string name="ready_status">Pronto · v1.4.0</string>
+    <string name="ready_status">Pronto · v1.5.0</string>
     <string name="msg_drm">Questo video è protetto da DRM e non è supportato.</string>
     <string name="msg_no_stream">Nessun flusso pubblico non protetto è disponibile per questo video.</string>
     <string name="msg_blocked">Questo video non è disponibile (restrizione geografica o blocco).</string>
@@ -74,4 +74,16 @@
     <string name="saved_detail">%1$s · %2$s</string>
     <string name="channel_name">Download</string>
     <string name="channel_description">Avanzamento dei download</string>
+
+    <string name="tab_srg">SSR / SRF</string>
+    <string name="tab_instagram">Instagram</string>
+    <string name="instagram_link_label">Link Instagram</string>
+    <string name="instagram_link_help">Reel o video pubblico</string>
+    <string name="instagram_placeholder">https://www.instagram.com/reel/...</string>
+    <string name="folder_label">Cartella sul telefono</string>
+    <string name="folder_default">Movies / Instagram</string>
+    <string name="choose_folder">Scegli una cartella…</string>
+    <string name="msg_invalid_instagram">Incolla un link Instagram pubblico: reel, post, video o instagr.am.</string>
+    <string name="msg_instagram_private">Questo post Instagram è privato o richiede l’accesso. Sono supportati solo i contenuti pubblici.</string>
+    <string name="msg_instagram_update">yt-dlp non ha potuto leggere questo post Instagram. Aggiorna yt-dlp e riprova.</string>
 </resources>

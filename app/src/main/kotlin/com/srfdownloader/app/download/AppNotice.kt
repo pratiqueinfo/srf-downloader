@@ -44,6 +44,9 @@ object Texts {
         UserText.INCOMPLETE -> R.string.msg_incomplete
         UserText.INCOMPLETE_COPY -> R.string.msg_incomplete_copy
         UserText.DOWNLOAD_FAILED -> R.string.msg_download_failed
+        UserText.INVALID_INSTAGRAM -> R.string.msg_invalid_instagram
+        UserText.INSTAGRAM_PRIVATE -> R.string.msg_instagram_private
+        UserText.INSTAGRAM_UPDATE -> R.string.msg_instagram_update
     }
 
     fun resolve(context: Context, notice: AppNotice): String = when (notice) {

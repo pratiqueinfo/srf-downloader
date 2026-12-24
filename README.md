@@ -7,6 +7,7 @@ Application Android (7.0+) pour télécharger les vidéos **publiques et sans DR
 > Projet open source **indépendant**, **non affilié à la SSR / SRG SSR**. Interface en français, allemand et italien (FR · DE · IT).
 
 - **Galerie & albums** : choisissez la destination avant le téléchargement via **Album vidéo** (Récents, album existant ou nouvel album).
+- **Instagram** : onglet pour les Reels et vidéos publiques, avec choix du dossier sur le mobile.
 - **Noms de fichiers propres** : les espaces sont remplacés par des `_`.
 - **Extrait exact** : option « Couper un extrait » (`h:m:s`, yt-dlp et FFmpeg) avant le téléchargement.
 - **Partage Android** : partagez un lien vers l’application pour le pré-remplir.

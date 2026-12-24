@@ -7,6 +7,7 @@ App Android (7.0+) per scaricare i video **pubblici e senza DRM** dei **media de
 > Progetto open source **indipendente**, **non affiliato alla SSR / SRG SSR**. Interfaccia in francese, tedesco e italiano (FR · DE · IT).
 
 - **Galleria e album**: scegli la destinazione prima del download tramite **Album video** (Recenti, album esistente o nuovo album).
+- **Instagram**: sezione per reel e video pubblici, con scelta della cartella sul telefono.
 - **Nomi di file puliti**: gli spazi vengono sostituiti con `_`.
 - **Estratto esatto**: opzione **Taglia un estratto** (`h:m:s`, con yt-dlp e FFmpeg) prima del download.
 - **Condivisione Android**: condividi un link verso l’app per inserirlo automaticamente.

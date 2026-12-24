@@ -6,6 +6,7 @@ import com.srfdownloader.core.ClipRange
 import com.srfdownloader.core.ClipRangeParser
 import com.srfdownloader.core.FilenameSanitizer
 import com.srfdownloader.core.InputTargets
+import com.srfdownloader.core.InstagramUrls
 import com.srfdownloader.core.MediaComposition
 import com.srfdownloader.core.PlaybackChoice
 import com.srfdownloader.core.UserText
@@ -32,11 +33,13 @@ class DownloadWorker(
     private val srgClient: SrgClient,
     private val downloader: ProgressiveDownloader,
     private val gallery: GallerySaver,
+    private val treeSaver: DocumentTreeSaver,
     private val ytDlp: YtDlpEngine,
     private val ui: DownloadUi,
     private val savedLine: (fileName: String, albumPath: String) -> String,
 ) {
     private var relativePath: String = AlbumPaths.MOVIES
+    private var destinationLabel: String = AlbumPaths.MOVIES
 
     suspend fun download(
         raw: String,
@@ -44,10 +47,18 @@ class DownloadWorker(
         trim: Boolean = false,
         clipStart: String = "",
         clipEnd: String = "",
+        instagram: Boolean = false,
+        folderUri: String? = null,
+        folderLabel: String? = null,
     ) {
-        relativePath = AlbumPaths.forExisting(albumPath, null)
+        relativePath = if (instagram) InstagramFolderStore.DEFAULT_PATH else AlbumPaths.forExisting(albumPath, null)
+        destinationLabel = when {
+            instagram && !folderLabel.isNullOrBlank() -> folderLabel
+            instagram -> InstagramFolderStore.DEFAULT_PATH
+            else -> relativePath
+        }
         try {
-            downloadInternal(raw, resolveClip(trim, clipStart, clipEnd))
+            downloadInternal(raw, resolveClip(trim, clipStart, clipEnd), instagram, folderUri)
         } catch (cancelled: CancellationException) {
             ui.failure(UserText.INTERRUPTED)
             throw cancelled
@@ -90,7 +101,19 @@ class DownloadWorker(
         }
     }
 
-    private suspend fun downloadInternal(raw: String, clip: ClipRange?) {
+    private suspend fun downloadInternal(
+        raw: String,
+        clip: ClipRange?,
+        instagram: Boolean,
+        folderUri: String?,
+    ) {
+        if (instagram) {
+            val url = InstagramUrls.videoUrl(raw) ?: throw UserMessageException(UserText.INVALID_INSTAGRAM)
+            ui.phase(UserText.ANALYZING)
+            gallery.cleanupStalePending()
+            saveWithEngine(url, null, clip, folderUri)
+            return
+        }
         val target = InputTargets.primaryTarget(raw) ?: throw UserMessageException(UserText.INVALID)
         ui.phase(UserText.ANALYZING)
         gallery.cleanupStalePending()
@@ -141,10 +164,15 @@ class DownloadWorker(
                 ui.bytes(UserText.DOWNLOADING, downloaded, total, quality)
             }
         }
-        ui.success(UserText.DONE, savedLine(saved, relativePath), 100)
+        ui.success(UserText.DONE, savedLine(saved, destinationLabel), 100)
     }
 
-    private suspend fun saveWithEngine(url: String, knownTitle: String?, clip: ClipRange?) {
+    private suspend fun saveWithEngine(
+        url: String,
+        knownTitle: String?,
+        clip: ClipRange?,
+        folderUri: String? = null,
+    ) {
         val title = knownTitle ?: run {
             ui.phase(UserText.PREPARING_ENGINE)
             ytDlp.readTitle(url)
@@ -180,16 +208,29 @@ class DownloadWorker(
             }
         }
         try {
-            val saved = gallery.importFile(
-                displayName = clip?.displayFileName(title) ?: FilenameSanitizer.toMp4FileName(title),
-                relativePath = relativePath,
-                file = file,
-                shouldContinue = { running.isActive },
-                onBeforeFinish = { ui.phase(UserText.SAVING) },
-            ) { written, total ->
-                ui.bytes(UserText.SAVING, written, total, null)
+            val displayName = clip?.displayFileName(title) ?: FilenameSanitizer.toMp4FileName(title)
+            val saved = if (!folderUri.isNullOrBlank()) {
+                treeSaver.importFile(
+                    treeUri = android.net.Uri.parse(folderUri),
+                    displayName = displayName,
+                    file = file,
+                    shouldContinue = { running.isActive },
+                    onBeforeFinish = { ui.phase(UserText.SAVING) },
+                ) { written, total ->
+                    ui.bytes(UserText.SAVING, written, total, null)
+                }
+            } else {
+                gallery.importFile(
+                    displayName = displayName,
+                    relativePath = relativePath,
+                    file = file,
+                    shouldContinue = { running.isActive },
+                    onBeforeFinish = { ui.phase(UserText.SAVING) },
+                ) { written, total ->
+                    ui.bytes(UserText.SAVING, written, total, null)
+                }
             }
-            ui.success(UserText.DONE, savedLine(saved, relativePath), 100)
+            ui.success(UserText.DONE, savedLine(saved, destinationLabel), 100)
         } finally {
             file.parentFile?.deleteRecursively()
         }
